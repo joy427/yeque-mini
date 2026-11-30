@@ -4,7 +4,6 @@ import io
 import math
 import os
 from pathlib import Path
-import re
 import threading
 import queue
 import time
@@ -13,12 +12,7 @@ import wave
 import numpy as np
 from scipy.signal import resample_poly
 
-COMMANDS = {"点点头": "nod", "摇摇头": "shake", "抬起头": "lift", "回到待机": "rest",
-            "我有点沮丧": "deliver", "我有点难过": "deliver", "把小车推给我": "deliver",
-            "陪我看书": "read", "陪我看书吧": "read", "陪我读书": "read", "打开阅读灯": "read",
-            "摇头": "shake", "摇一下头": "shake", "摇一摇头": "shake", "摇摇头吧": "shake"}
-NEGATIONS = ("不要摇头", "别摇头", "不要摇摇头", "不用摇头", "不要陪我看书", "不用陪我看书",
-             "别陪我看书", "别推小车", "不要把小车推给我")
+from lamp_intents import COMMANDS, NEGATIONS, command_words
 
 
 class Utterances:
@@ -74,6 +68,7 @@ def recognizer():
     words = Choices()
     for word in (*COMMANDS, *NEGATIONS):
         words.Add(word)
+        words.Add("小页雀" + word)
     builder = GrammarBuilder()
     builder.Culture = engine.RecognizerInfo.Culture
     builder.Append(words)
@@ -103,7 +98,7 @@ def recognize(engine, samples, rate):
         if result is None:
             return "", None
         text = str(result.Text).strip()
-        word = "".join(text.split()).strip("。，！？、.?!")
+        word = command_words(text)
         motion = COMMANDS.get(word) if result.Confidence >= .60 else None
         return text, motion
     finally:
@@ -139,8 +134,7 @@ def transcribe(model, audio, rate):
     with _model_lock:
         model.decode_stream(stream)
     text = stream.result.text.strip()
-    words = re.sub(r"[\s，。！？、,.!?]+", "", text)
-    return text, COMMANDS.get(words)
+    return text, COMMANDS.get(command_words(text))
 
 
 def listen(utterances, current, publish):
@@ -170,7 +164,7 @@ def listen(utterances, current, publish):
                 publish(lamp_command={"text": text, "motion": motion, "time": time.time()},
                         command_feedback=f"已识别口令「{text}」")
             else:
-                if text.strip("。，！？、.?! ") in NEGATIONS:
+                if command_words(text) in NEGATIONS:
                     feedback = f"听到「{text}」，已跳过这条动作口令。"
                 else:
                     if text:

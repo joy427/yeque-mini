@@ -7,7 +7,6 @@ import subprocess
 import threading
 import time
 
-from live_emotion import live_engine
 
 WEBOTS = Path(os.environ.get("MELODYMAP_WEBOTS_EXE", r"D:\game\Webots\msys64\mingw64\bin\webotsw.exe"))
 WORLD = Path(__file__).resolve().parents[2] / "simulation" / "worlds" / "companion_desk.wbt"
@@ -124,6 +123,8 @@ class LampLink:
                 self.status = {"enabled": True, "message": message, **fields}
 
     def _run(self, event):
+        from live_emotion import live_engine
+
         seq = 0
         last_reply = time.monotonic()
         interaction = DeskInteraction()
