@@ -1,0 +1,127 @@
+"""Synthesized Mandarin -> capture pipe -> offline recognition -> Webots joint sensors."""
+from pathlib import Path
+import json
+import subprocess
+import sys
+import tempfile
+import time
+from unittest.mock import patch
+
+import numpy as np
+import soundfile as sf
+
+
+def feed(root):
+    rate, size = 16000, 800
+    print(json.dumps(dict(sample_rate=rate, block=size, device=dict(index=0,name="口令测试"))), flush=True)
+    last = ""
+    audio = np.zeros(0, dtype=np.float32)
+    while True:
+        trigger = root/"say"
+        phrase = trigger.read_text() if trigger.exists() else ""
+        if phrase and phrase != last:
+            audio, sr = sf.read(root/(phrase.split("-")[0]+".wav"), dtype="float32")
+            assert sr == rate
+            last = phrase
+        frame = np.zeros(size,dtype=np.float32)
+        frame[:min(size,len(audio))] = audio[:size]
+        audio = audio[size:]
+        sys.stdout.buffer.write(frame.tobytes())
+        sys.stdout.buffer.flush()
+        if last and len(audio)==0 and not (root/(last+".end")).exists():
+            (root/(last+".end")).touch()
+        time.sleep(.05)
+
+
+def wait(check, timeout):
+    until = time.monotonic()+timeout
+    while time.monotonic()<until:
+        result = check()
+        if result:
+            return result
+        time.sleep(.025)
+    raise AssertionError("Timed out waiting for " + str(check))
+
+
+def main():
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"app"))
+    from live_emotion import live_engine
+    from lamp_link import lamp_link
+    from lamp_commands import recognizer
+    recognizer().Dispose()
+    from System.Speech.Synthesis import SpeechSynthesizer
+    from System.Speech.AudioFormat import SpeechAudioFormatInfo, AudioBitsPerSample, AudioChannel
+    phrases = {"nod":"点点头", "shake":"摇摇头", "read":"陪我看书", "lift":"抬起头",
+               "rest":"回到待机", "other":"我今天准备去公园散步", "negative":"不要摇头"}
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        synthesizer = SpeechSynthesizer()
+        synthesizer.SelectVoice(next(v.VoiceInfo.Name for v in synthesizer.GetInstalledVoices() if v.VoiceInfo.Culture.Name=="zh-CN"))
+        fmt = SpeechAudioFormatInfo(16000,AudioBitsPerSample.Sixteen,AudioChannel.Mono)
+        for action,word in phrases.items():
+            synthesizer.Rate = 2 if action in ("shake", "read", "negative") else 0
+            synthesizer.SetOutputToWaveFile(str(root/(action+".wav")),fmt)
+            synthesizer.Speak(word)
+            synthesizer.SetOutputToNull()
+            if action in ("shake", "read", "negative"):
+                audio, rate = sf.read(root/(action+".wav"))
+                sf.write(root/(action+".wav"), audio*.075, rate)
+        synthesizer.Dispose()
+        def spawn(_):
+            return subprocess.Popen([sys.executable,__file__,"feed",folder],stdout=subprocess.PIPE)
+        try:
+            lamp_link.enable()
+            wait(lambda: lamp_link.snapshot().get("connected"),50)
+            with patch.object(live_engine,"_open_capture", spawn):
+                live_engine.start(0)
+                wait(lambda: live_engine.snapshot().get("command_status")=="可用",15)
+                for index,action in enumerate(["other","negative","nod","shake","read","lift","rest","nod","nod"]):
+                    start=time.time()
+                    (root/"say").write_text(f"{action}-{index}")
+                    if action in ("other","negative"):
+                        wait(lambda: (root/(f"{action}-{index}.end")).exists(), 12)
+                        time.sleep(.8)
+                        assert not live_engine.snapshot().get("lamp_command")
+                        continue
+                    def accepted():
+                        cmd=live_engine.snapshot().get("lamp_command")
+                        return cmd and cmd["time"]>=start and cmd["motion"]==action
+                    try:
+                        wait(accepted,8)
+                    except AssertionError:
+                        snapshot=live_engine.snapshot()
+                        raise AssertionError((action,snapshot.get("lamp_command"),snapshot.get("command_status")))
+                    trail=[]
+                    end=time.monotonic()+2.75
+                    while time.monotonic()<end:
+                        snapshot=lamp_link.snapshot()
+                        if snapshot.get("motion")==action:
+                            trail.append(snapshot["angles"])
+                        time.sleep(.025)
+                    assert trail, action
+                    values=np.array(trail)
+                    span=np.ptp(values,axis=0)
+                    print(action, "range deg", span.round(1).tolist(), "final", values[-1].tolist(),flush=True)
+                    if action=="nod":
+                        assert span[4]>27
+                        low=values[:,4]<-54
+                        assert np.sum(low & ~np.r_[False,low[:-1]])>=2
+                    elif action=="shake":
+                        assert span[0]>43
+                    elif action=="read":
+                        assert snapshot["reading_light"] and snapshot["settled"], snapshot
+                        assert any(o["model"]=="notebook" for o in snapshot["visible"])
+                    elif action=="lift":
+                        assert values[-1,2]>-32
+                    elif action=="rest":
+                        assert abs(values[-1,1]-78)<2
+        finally:
+            live_engine.stop()
+            lamp_link.disable()
+
+
+if __name__=="__main__":
+    if len(sys.argv)>1 and sys.argv[1]=="feed":
+        feed(Path(sys.argv[2]))
+    else:
+        main()

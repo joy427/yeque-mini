@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MelodyMap · 本地音乐分析</title>
+  <style>
+    :root { color-scheme: light; --ink:#111827; --muted:#657086; --blue:#2563eb; --line:#dbe2ea; --paper:rgba(255,255,255,.88); }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; color:var(--ink); font:15px/1.6 Inter,"Microsoft YaHei",sans-serif; background:linear-gradient(135deg,#eef4ff,#f8fafc 45%,#fff7ed); }
+    main { width:min(1040px,calc(100% - 32px)); margin:48px auto; }
+    .hero { display:flex; justify-content:space-between; gap:24px; align-items:end; margin-bottom:24px; }
+    h1 { margin:0; font-size:clamp(36px,7vw,76px); line-height:.95; letter-spacing:-.06em; }
+    .tag { color:var(--muted); max-width:430px; }
+    .card { background:var(--paper); border:1px solid rgba(255,255,255,.85); border-radius:24px; padding:24px; box-shadow:0 20px 70px rgba(30,41,59,.12); backdrop-filter:blur(18px); }
+    .eyebrow { color:var(--blue); font-weight:800; letter-spacing:.12em; text-transform:uppercase; font-size:12px; }
+    .conclusion { font-size:clamp(23px,3.3vw,38px); line-height:1.2; letter-spacing:-.035em; margin:8px 0 10px; max-width:900px; }
+    .plain { font-size:18px; color:#334155; margin:0 0 12px; }
+    .facts { margin:8px 0 22px; padding-left:20px; color:var(--muted); }
+    .drop { display:grid; place-items:center; min-height:190px; border:1.5px dashed #94a3b8; border-radius:18px; text-align:center; cursor:pointer; transition:.2s ease; }
+    .drop:hover,.drop.drag { border-color:var(--blue); background:#eff6ff; transform:translateY(-2px); }
+    input[type=file] { display:none; }
+    .mode-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:16px 0; }
+    .mode { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--line); border-radius:16px; padding:14px; background:white; cursor:pointer; }
+    .mode:has(input:checked) { border-color:var(--blue); box-shadow:0 0 0 3px rgba(37,99,235,.1); }
+    .mode b,.mode small { display:block; }
+    .mode small { color:var(--muted); margin-top:2px; }
+    button { border:0; border-radius:999px; background:var(--ink); color:white; padding:12px 22px; font-weight:700; cursor:pointer; }
+    button:disabled { opacity:.4; cursor:not-allowed; }
+    .secondary { background:white; color:var(--ink); border:1px solid var(--line); }
+    #recent { display:none; }
+    .stop-recording { background:#a52630; color:white; }
+    #stopDock { position:fixed; right:24px; bottom:20px; z-index:10; box-shadow:0 4px 20px #40101444; }
+    #stopDock[hidden] { display:none; }
+    .live-head { flex-wrap:wrap; }
+    .file-row { display:flex; gap:12px; align-items:center; justify-content:space-between; margin-top:16px; }
+    #status { color:var(--muted); }
+    .metrics { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; margin:20px 0; }
+    .metric { background:#f8fafc; border:1px solid var(--line); border-radius:16px; padding:14px; }
+    .metric strong { display:block; font-size:24px; }
+    .metric span { color:var(--muted); font-size:12px; }
+    #result { display:none; margin-top:24px; }
+    .overview { width:100%; border-radius:16px; border:1px solid var(--line); }
+    .listen-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:20px 0 28px; }
+    .listen-grid.single { grid-template-columns:1fr; }
+    .listen-card { border:1px solid var(--line); border-radius:18px; padding:16px; background:#fff; }
+    .listen-card h3 { margin:0 0 4px; }
+    .listen-card p { color:var(--muted); margin:0; font-size:13px; }
+    .timeline-wrap { margin:14px 0 22px; padding:20px 14px 10px; background:#0f172a; color:white; border-radius:18px; }
+    .timeline { height:72px; position:relative; background:#1e293b; border-radius:12px; overflow:hidden; }
+    .marker { position:absolute; top:10px; height:52px; min-width:4px; border:0; border-radius:8px; color:#111827; font-weight:900; cursor:pointer; opacity:.9; padding:0 6px; overflow:hidden; }
+    .marker:hover { opacity:1; transform:translateY(-2px); }
+    .timeline-axis { display:flex; justify-content:space-between; color:#94a3b8; font-size:11px; padding-top:6px; }
+    .hook { border:1px solid var(--line); background:linear-gradient(135deg,#fff,#f8fafc); padding:18px; margin:14px 0; border-radius:18px; box-shadow:0 8px 26px rgba(15,23,42,.06); }
+    .hook:first-child { border-color:#f59e0b; box-shadow:0 12px 34px rgba(245,158,11,.14); }
+    .motif-head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .hook-title { display:flex; align-items:center; gap:12px; }
+    .hook-score { display:grid; place-items:center; width:64px; height:64px; flex:0 0 auto; border-radius:50%; color:#111827; font-weight:900; font-size:19px; background:conic-gradient(#f59e0b var(--score),#e5e7eb 0); position:relative; }
+    .hook-score::before { content:""; position:absolute; inset:7px; background:white; border-radius:50%; }
+    .hook-score span { position:relative; }
+    .hook-reasons { color:#475569; margin:12px 0; padding-left:19px; }
+    .score-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin:14px 0; }
+    .score-item { background:#f1f5f9; border-radius:10px; padding:9px; font-size:11px; color:#64748b; }
+    .score-item b { display:block; color:#0f172a; font-size:16px; }
+    .disclaimer { color:#64748b; font-size:12px; padding:10px 12px; border-left:3px solid #94a3b8; background:#f8fafc; }
+    .arrangement-intro { margin-top:34px; padding:22px; border-radius:20px; background:linear-gradient(135deg,#111827,#1e293b); color:white; }
+    .arrangement-intro .tag { color:#cbd5e1; max-width:none; }
+    .principles { display:grid; grid-template-columns:repeat(2,1fr); gap:9px; margin-top:14px; }
+    .principle { padding:10px 12px; border:1px solid rgba(255,255,255,.15); border-radius:12px; font-size:12px; color:#e2e8f0; }
+    .arrangement-timeline { display:flex; min-height:58px; overflow:hidden; border-radius:14px; margin:16px 0 22px; background:#e2e8f0; }
+    .arrangement-block { min-width:22px; border:0; border-right:1px solid rgba(255,255,255,.8); border-radius:0; color:#111827; padding:7px 5px; font-size:10px; line-height:1.2; overflow:hidden; }
+    .arrangement-player { margin:0 0 20px; padding:16px; border:1px solid #c7d2fe; border-radius:16px; background:linear-gradient(135deg,#eef2ff,#f8fafc); }
+    .arrangement-player audio { margin:10px 0 0; }
+    .draft-actions { display:flex; flex-wrap:wrap; gap:7px; margin:12px 0; }
+    .draft-actions button { padding:7px 10px; border-radius:999px; border:1px solid #c7d2fe; background:white; color:#312e81; font-size:12px; }
+    .draft-actions button.primary-draft { background:#312e81; color:white; border-color:#312e81; }
+    .score-panel { margin:22px 0; padding:18px; border:1px solid var(--line); border-radius:18px; background:linear-gradient(135deg,#fff,#f8fafc); }
+    .score-head { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; }
+    .score-controls { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+    .score-toggle { display:flex; align-items:center; gap:6px; padding:7px 10px; border:1px solid var(--line); border-radius:999px; background:white; font-size:12px; }
+    .score-shell { overflow:hidden; border-radius:14px; background:#fff; border:1px solid #e2e8f0; }
+    #leadScoreSvg { display:block; width:100%; min-width:680px; height:auto; }
+    .score-staff-line,.score-bar-line { stroke:#94a3b8; stroke-width:1; }
+    .score-bar-line { opacity:.45; }
+    .score-duration { stroke:#64748b; stroke-width:2; stroke-linecap:round; opacity:.42; }
+    .score-note { fill:#2563eb; stroke:#1e3a8a; stroke-width:1; opacity:.58; transition:opacity .08s ease,stroke-width .08s ease; }
+    .score-note.voice-2 { fill:#f59e0b; stroke:#92400e; }
+    .score-note.voice-3 { fill:#8b5cf6; stroke:#5b21b6; }
+    .score-note.active { fill:#ef4444; stroke:#7f1d1d; stroke-width:3; opacity:1; }
+    .score-playhead { stroke:#ef4444; stroke-width:2; pointer-events:none; }
+    .score-ledger { stroke:#475569; stroke-width:1; pointer-events:none; }
+    .score-label { fill:#475569; font-size:12px; }
+    .score-note-label { fill:#334155; font-size:10px; }
+    .score-current { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:10px; color:#475569; font-size:12px; }
+    .speech-summary { display:grid; grid-template-columns:1.2fr .8fr; gap:12px; margin:14px 0; }
+    .activation-panel { padding:16px; border-radius:16px; background:#0f172a; color:white; }
+    .activation-panel strong { display:block; font-size:34px; line-height:1.1; }
+    .activation-track { height:8px; margin-top:12px; border-radius:99px; background:#334155; overflow:hidden; }
+    .activation-fill { height:100%; background:linear-gradient(90deg,#60a5fa,#f59e0b,#ef4444); border-radius:inherit; }
+    .speech-chart-shell { overflow-x:auto; border-radius:14px; background:#fff; border:1px solid #e2e8f0; }
+    #speechProsodySvg { display:block; width:100%; min-width:720px; height:auto; }
+    .prosody-grid { stroke:#cbd5e1; stroke-width:1; }
+    .prosody-baseline { stroke:#64748b; stroke-width:1.5; }
+    .prosody-pitch { fill:none; stroke:#2563eb; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+    .prosody-intensity { fill:none; stroke:#f59e0b; stroke-width:2; opacity:.72; }
+    .prosody-emphasis { fill:rgba(239,68,68,.12); stroke:#ef4444; stroke-width:1; }
+    .prosody-shift { stroke:#8b5cf6; stroke-width:2; stroke-dasharray:5 4; }
+    .prosody-playhead { stroke:#111827; stroke-width:2; pointer-events:none; }
+    .prosody-label { fill:#64748b; font-size:11px; }
+    .speech-events { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+    .speech-event { background:white; color:#7f1d1d; border:1px solid #fecaca; padding:8px 11px; font-size:12px; }
+    .speech-event.active { background:#ef4444; color:white; }
+    .speech-evidence { display:grid; grid-template-columns:repeat(2,1fr); gap:9px; margin:12px 0; }
+    .speech-evidence > div { padding:12px; border-radius:12px; background:#f8fafc; border:1px solid var(--line); }
+    .speech-evidence b,.speech-evidence span { display:block; }
+    .speech-evidence span { color:var(--muted); font-size:12px; }
+    .vad-panel { margin:14px 0; padding:16px; border-radius:16px; background:linear-gradient(135deg,#eef2ff,#f8fafc); border:1px solid #c7d2fe; }
+    .vad-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+    .vad-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:12px 0; }
+    .vad-card { padding:12px; border-radius:12px; background:white; border:1px solid #dbeafe; }
+    .vad-card strong,.vad-card span { display:block; }
+    .vad-card strong { font-size:25px; }
+    .vad-card span { color:var(--muted); font-size:12px; }
+    .vad-chart-shell { background:white; border:1px solid #dbeafe; border-radius:12px; overflow-x:auto; }
+    #emotionVadSvg { display:block; width:100%; min-width:680px; height:auto; }
+    .vad-gridline { stroke:#e2e8f0; stroke-width:1; }
+    .vad-valence { fill:none; stroke:#16a34a; stroke-width:3; }
+    .vad-arousal { fill:none; stroke:#ef4444; stroke-width:3; }
+    .vad-dominance { fill:none; stroke:#7c3aed; stroke-width:3; }
+    .vad-point { stroke:white; stroke-width:2; }
+    .vad-playhead { stroke:#111827; stroke-width:2; }
+    .category-list { display:grid; gap:7px; margin-top:12px; }
+    .category-row { display:grid; grid-template-columns:90px 1fr 44px; align-items:center; gap:8px; font-size:12px; }
+    .category-track { height:8px; border-radius:99px; background:#e2e8f0; overflow:hidden; }
+    .category-fill { height:100%; background:#64748b; border-radius:inherit; }
+    .guide-card { border:1px solid var(--line); border-radius:18px; padding:18px; margin:14px 0; background:white; }
+    .guide-head { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; }
+    .guide-meta { display:flex; flex-wrap:wrap; gap:7px; margin:8px 0 12px; }
+    .pill { background:#eef2ff; color:#3730a3; border-radius:999px; padding:4px 9px; font-size:11px; }
+    .role-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin:12px 0; }
+    .role-card { border:1px solid #e2e8f0; border-radius:14px; padding:13px; background:#f8fafc; }
+    .role-card b,.role-card small { display:block; }
+    .role-card p { margin:6px 0; color:#334155; font-size:13px; }
+    .role-card small { color:#64748b; }
+    .guide-columns { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .guide-note { border-radius:12px; padding:12px; background:#fff7ed; color:#7c2d12; font-size:12px; }
+    .guide-note.mix { background:#eff6ff; color:#1e3a8a; }
+    .evidence-list { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+    .evidence-list a { color:#334155; border:1px solid var(--line); border-radius:12px; padding:10px; text-decoration:none; background:#fff; }
+    .motif-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .motif-actions button,.occurrence { background:white; color:var(--ink); border:1px solid var(--line); padding:7px 11px; font-size:13px; }
+    .occurrences { display:flex; flex-wrap:wrap; gap:6px; margin-top:9px; }
+    .preview-player { margin:12px 0 20px; padding:12px; background:#eff6ff; border-radius:14px; }
+    details { margin-top:26px; }
+    summary { cursor:pointer; font-weight:800; margin-bottom:12px; }
+    .links { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+    .links a { color:var(--blue); text-decoration:none; border:1px solid var(--line); padding:7px 12px; border-radius:999px; background:white; }
+    audio { width:100%; margin:14px 0; }
+    .live-card { border-color:#c7d2fe; background:linear-gradient(135deg,#f8faff,#eef2ff); }
+    .live-head { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; }
+    .live-head h2 { margin:4px 0; }
+    .voice-guide { margin:14px 0; padding:10px 14px; border:1px solid #cbd7dd; border-radius:12px; background:#ffffffb0; }
+    .voice-guide summary { cursor:pointer; font-weight:650; }
+    .voice-guide ul { margin:8px 0 4px; padding-left:20px; }
+    .live-state { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; }
+    .live-dot { width:10px; height:10px; border-radius:50%; background:#94a3b8; box-shadow:0 0 0 0 rgba(79,70,229,0); }
+    .live-dot.listening { background:#4f46e5; animation:livePulse 1.5s ease-out infinite; }
+    .live-dot.speaking { background:#f97316; animation:livePulse .85s ease-out infinite; }
+    .live-dot.error { background:#ef4444; }
+    @keyframes livePulse { 0%{box-shadow:0 0 0 0 rgba(79,70,229,.35)} 100%{box-shadow:0 0 0 11px rgba(79,70,229,0)} }
+    .live-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end; }
+    .live-actions button { min-width:132px; }
+    .live-device-control { display:grid; gap:4px; font-size:12px; color:var(--muted); }
+    .live-device-control select { width:280px; max-width:48vw; border:1px solid #cbd5e1; border-radius:9px; padding:8px; background:white; color:var(--ink); }
+    .live-buttons { display:flex; gap:8px; }
+    .tone-card { background:white; border-left:4px solid #5254ad; border-radius:10px; padding:14px 18px; margin:16px 0; }
+    .tone-card small { color:#555876; }
+    .tone-card strong { display:block; color:#202342; font-size:clamp(21px,3vw,30px); margin:5px 0; }
+    .tone-card p { margin:0; color:#4b5264; }
+    .live-metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:16px 0 12px; }
+    .live-metric { background:rgba(255,255,255,.76); border:1px solid #dbeafe; border-radius:12px; padding:12px; }
+    .live-metric strong,.live-metric span { display:block; }
+    .live-metric strong { font-size:24px; letter-spacing:-.04em; color:#172554; }
+    .live-metric span { color:var(--muted); font-size:12px; margin-top:3px; }
+    .live-chart { border:1px solid #dbeafe; background:rgba(255,255,255,.7); border-radius:12px; overflow:hidden; }
+    #liveEmotionSvg { width:100%; min-width:620px; height:auto; display:block; }
+    .live-chart-shell { overflow-x:auto; margin-top:12px; }
+    .live-path-v { fill:none; stroke:#10b981; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+    .live-path-a { fill:none; stroke:#ef4444; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+    .live-path-d { fill:none; stroke:#8b5cf6; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+    .live-grid { stroke:#dbeafe; stroke-width:1; }
+    .live-label { fill:#64748b; font-size:12px; font-family:inherit; }
+    @media(max-width:760px){ .hero{display:block}.metrics{grid-template-columns:repeat(2,1fr)}.listen-grid,.mode-grid,.principles,.role-grid,.guide-columns,.evidence-list,.speech-summary,.speech-evidence,.vad-grid{grid-template-columns:1fr}.score-grid{grid-template-columns:repeat(2,1fr)}.motif-head,.guide-head,.score-head,.vad-head{align-items:flex-start;flex-direction:column}.score-shell{overflow-x:auto} }
+  </style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <h1>Melody<br>Map</h1>
+    <p class="tag">同时分析音乐中的主导旋律与人声中的连续语气曲线；用音高、响度和时间证据解释结果。所有分析均在本机CPU上完成。</p>
+  </div>
+  <section class="card">
+    <label class="drop" id="drop" for="file">
+      <div><b>选择或拖入音频</b><br><span>首轮建议30–60秒的哼唱、清唱或单乐器录音</span></div>
+    </label>
+    <input id="file" type="file" accept="audio/*,.m4a,.flac,.ogg,.aac">
+    <div class="mode-grid">
+      <label class="mode"><input type="radio" name="analysisMode" value="mix" checked><span><b>快速整曲分析</b><small>适合器乐、哼唱或主旋律清晰的音乐。</small></span></label>
+      <label class="mode"><input type="radio" name="analysisMode" value="vocals"><span><b>歌曲人声精细分析</b><small>先分离人声与伴奏；CPU耗时更长。</small></span></label>
+      <label class="mode"><input type="radio" name="analysisMode" value="speech"><span><b>语气旋律分析</b><small>分析连续音高、响度、句间变调和强调位置。</small></span></label>
+    </div>
+    <div class="file-row"><span id="status">正在检查本地服务…</span><div><button class="secondary" id="recent">打开最近结果</button> <button id="analyze" disabled>开始分析</button></div></div>
+  </section>
+
+  <section class="card live-card" id="livePanel">
+    <div class="live-head">
+      <div>
+        <div class="eyebrow">实时聆听 · v0.12.2</div>
+        <h2>实时语气与情绪趋势</h2>
+        <p class="tag" id="liveMessage">点击开始，自动使用 Windows 默认输入设备。</p>
+      </div>
+      <div class="live-actions">
+        <div class="live-state"><i class="live-dot" id="liveDot"></i><span id="liveStatus">未开始</span></div>
+        <div class="live-device-control"><label for="liveDevice">输入设备</label><select id="liveDevice" aria-label="实时聆听使用的麦克风"><option value="">自动 · Windows 默认麦克风</option></select></div>
+        <div class="live-buttons"><button id="liveStart">开始实时聆听</button><button class="stop-recording" id="liveStop" disabled>停止录制</button></div>
+      </div>
+    </div>
+    <div class="tone-card"><small id="toneScope">实时语气听感</small>
+      <strong id="toneTitle" aria-live="polite">说一句话，听听你的语气</strong>
+      <p id="toneBasis">开始聆听后，这里会显示最近一句话听起来怎样。</p></div>
+    <div class="file-row"><div><b>台灯动作</b><p class="tag" id="lampState" role="status">连接仿真后，台灯会跟随实时语气做动作。</p></div>
+      <button type="button" class="secondary" id="lampToggle" aria-pressed="false">连接 Webots 台灯</button></div>
+    <p class="tag" id="commandHealth" role="status"></p>
+    <div class="file-row"><div><b>桌上的小红车</b>
+      <p class="tag" id="toyState">笔记本旁的绿框是你的手边区。试着说「我有点沮丧」，看台灯把小车推过来。</p></div>
+      <button class="secondary" id="resetDesk" disabled>重新摆好小车</button></div>
+    <p class="tag" id="deskSight">连接台灯后可查看灯头位置与相机视野。</p>
+    <details open class="voice-guide"><summary>试着说一句，看看台灯怎么回应</summary>
+      <p><b>直接指挥它</b>　连上台灯，开始聆听。单独说一个口令，稍停一下。识别成功后，“台灯动作”会显示它听到的原话。</p>
+      <ul>
+        <li>「点点头」　灯头上下点两次。</li>
+        <li>「摇摇头」或「摇一下头」　底座带着灯头左右摆动。</li>
+        <li>「抬起头」　展开上臂，高高仰起灯头。</li>
+        <li>「回到待机」　收回动作，恢复挺立姿态。</li>
+        <li>「我有点沮丧」「我有点难过」或「把小车推给我」　灯头贴近车尾，把小车推到你的手边。</li>
+        <li>「陪我看书」或「打开阅读灯」　灯头转向桌上的笔记本，打开阅读灯并保持照明。</li>
+      </ul>
+      <p>做完动作后，台灯会保持新的姿态。想让它站直，可以说「回到待机」。</p>
+
+      <p><b>自由说话</b>　它会先转头倾听，再根据语气回应。可以试试这些读法。</p>
+      <ul>
+        <li><b>开心</b>　笑着说「太好了，我终于做到了！」重读“太好了”，台灯可能抬起灯头。</li>
+        <li><b>惊讶</b>　把尾音扬起来说「咦？这居然是你做的？」看看它会不会抬臂歪头。</li>
+        <li><b>平静</b>　放慢速度，轻声说「我们慢慢来，时间还很充足。」灯头可能缓缓垂下。</li>
+        <li><b>低落</b>　轻声说「今天有点累，我想休息一会儿。」当听感明确偏向悲伤时，它也会主动推来小车。</li>
+        <li><b>生气</b>　用短促、坚定的语气说「等一下，这样我可不同意。」它可能向侧后方收拢。</li>
+      </ul>
+    </details>
+    <div class="live-metrics">
+      <div class="live-metric"><strong id="liveLevel">—</strong><span>麦克风电平 dBFS</span></div>
+      <div class="live-metric"><strong id="liveActivation">—</strong><span>表达激活度</span></div>
+      <div class="live-metric"><strong id="liveValence">—</strong><span>愉悦度 Valence</span></div>
+      <div class="live-metric"><strong id="liveArousal">—</strong><span>激活度 Arousal</span></div>
+    </div>
+    <div class="live-chart-shell"><div class="live-chart"><svg id="liveEmotionSvg" viewBox="0 0 1000 220" role="img" aria-label="过去一段时间内实时更新的愉悦度、激活度与支配感趋势"></svg></div></div>
+    <p class="disclaimer" id="liveDetail">开始后会显示“已收到音频帧”和缓存秒数；说话时电平应明显变化。实时状态每秒更新一次，使用最近 3.2 秒语音并进行平滑。</p>
+  </section>
+
+  <section class="card" id="result">
+    <div class="eyebrow" id="resultEyebrow">AI Listening Result</div>
+    <p class="tag" id="resultIdentity"></p>
+    <h2 class="conclusion" id="headline">分析结果</h2>
+    <p class="plain" id="plainLanguage"></p>
+    <ul class="facts" id="facts"></ul>
+    <div class="metrics">
+      <div class="metric"><strong id="bpm">—</strong><span id="metricLabelBpm">BPM</span></div>
+      <div class="metric"><strong id="key">—</strong><span id="metricLabelKey">调性估计</span></div>
+      <div class="metric"><strong id="notes">—</strong><span id="metricLabelNotes">音符</span></div>
+      <div class="metric"><strong id="beats">—</strong><span id="metricLabelBeats">节拍</span></div>
+      <div class="metric"><strong id="hooks">—</strong><span id="metricLabelHooks">Hook候选</span></div>
+    </div>
+    <div class="listen-grid" id="mainListenGrid">
+      <div class="listen-card">
+        <h3 id="originalAudioHeading">原始音乐</h3><p id="originalAudioDescription">标准化后的完整音频；点击时间线会从对应位置播放。</p>
+        <audio id="originalAudio" controls preload="metadata"></audio>
+      </div>
+      <div class="listen-card music-only" id="melodyListenCard">
+        <h3>AI听到的旋律</h3><p>根据识别音符合成，用来判断AI抓到的主旋律是否正确。</p>
+        <audio id="melodyAudio" controls preload="metadata"></audio>
+      </div>
+    </div>
+    <section class="score-panel" id="speechProsodySection" style="display:none">
+      <div class="score-head">
+        <div>
+          <div class="eyebrow">VOICE PROSODY · V0.8</div>
+          <h3>语气旋律与强调</h3>
+          <p class="tag" id="speechProsodyHeadline"></p>
+        </div>
+        <span class="pill" id="speechExtractionConfidence"></span>
+      </div>
+      <div class="speech-summary">
+        <div class="activation-panel">
+          <span>表达激活度</span>
+          <strong id="speechActivationValue">—</strong>
+          <span id="speechActivationMeaning"></span>
+          <div class="activation-track"><div class="activation-fill" id="speechActivationFill"></div></div>
+        </div>
+        <div class="speech-evidence" id="speechEvidence"></div>
+      </div>
+      <div class="vad-panel" id="emotionVadPanel">
+        <div class="vad-head">
+          <div><b>本地情绪维度模型</b><p class="tag">Wav2Small 在本机 CPU 上输出随时间变化的 Valence / Arousal / Dominance。</p></div>
+          <span class="pill" id="vadUncertainty"></span>
+        </div>
+        <div class="vad-grid">
+          <div class="vad-card"><span>Valence · 愉悦度</span><strong id="vadValence">—</strong><span id="vadValenceLabel"></span></div>
+          <div class="vad-card"><span>Arousal · 激活度</span><strong id="vadArousal">—</strong><span id="vadArousalLabel"></span></div>
+          <div class="vad-card"><span>Dominance · 支配感</span><strong id="vadDominance">—</strong><span id="vadDominanceLabel"></span></div>
+        </div>
+        <div class="vad-chart-shell"><svg id="emotionVadSvg" viewBox="0 0 1000 230" role="img" aria-label="随语音播放同步的愉悦度、激活度与支配感曲线"></svg></div>
+        <div class="category-list" id="vadCategories"></div>
+        <p class="disclaimer" id="vadLicenseNote"></p>
+      </div>
+      <div class="speech-chart-shell">
+        <svg id="speechProsodySvg" viewBox="0 0 1000 310" role="img" aria-label="随原始语音播放同步的连续音高与响度曲线"></svg>
+      </div>
+      <div class="score-current">
+        <span>蓝线：相对音高 · 橙线：相对响度 · 红区：强调候选 · 紫线：句间变调</span>
+        <b id="speechCurrentState" aria-live="polite">等待播放原始语音</b>
+      </div>
+      <div class="speech-events" id="speechEvents"></div>
+      <p class="disclaimer" id="speechProsodyDisclaimer"></p>
+    </section>
+    <section class="score-panel music-only" id="leadScoreSection" style="display:none">
+      <div class="score-head">
+        <div>
+          <div class="eyebrow">LEAD SCORE · V0.6</div>
+          <h3>主导音符同步乐谱</h3>
+          <p class="tag" id="leadScoreHeadline"></p>
+        </div>
+        <span class="pill" id="leadScoreCount"></span>
+      </div>
+      <div class="score-controls" id="leadScoreControls"></div>
+      <div class="score-shell">
+        <svg id="leadScoreSvg" viewBox="0 0 1000 180" role="img" aria-label="随原曲播放同步高亮的主导音符乐谱"></svg>
+      </div>
+      <div class="score-current">
+        <span id="scoreWindowLabel">0:00–0:16</span>
+        <b id="scoreCurrentNotes" aria-live="polite">等待播放原曲</b>
+      </div>
+      <p class="disclaimer" id="leadScoreDisclaimer"></p>
+    </section>
+    <div id="stemSection" class="music-only" style="display:none">
+      <h3>分离后的声部</h3>
+      <p class="tag" id="separationDecision"></p>
+      <div class="listen-grid">
+        <div class="listen-card"><h3>人声轨</h3><p>Demucs分离的人声，可用于判断歌曲是否真的包含明显人声。</p><audio id="vocalsAudio" controls preload="metadata"></audio></div>
+        <div class="listen-card"><h3>伴奏轨</h3><p>去除人声后的其余音乐。</p><audio id="instrumentalAudio" controls preload="metadata"></audio></div>
+      </div>
+    </div>
+    <div class="listen-card music-only" id="hookReelSection" style="display:none">
+      <h3>记忆点集锦</h3><p>把排名靠前的完整 Hook 乐句依次拼接，便于快速判断结果是否符合听感。</p>
+      <audio id="hookReelAudio" controls preload="metadata"></audio>
+    </div>
+    <h3 class="music-only">哪些完整乐句最可能形成 Hook？</h3>
+    <p class="tag music-only">彩色区块表示约 8 秒的候选乐句。点击时间点可回到原曲验证；分数用于排序，不代表听众喜爱概率。</p>
+    <div class="timeline-wrap music-only"><div class="timeline" id="timeline"></div><div class="timeline-axis" id="timelineAxis"></div></div>
+    <div class="preview-player music-only"><b id="previewLabel">Hook 对照试听</b><audio id="previewAudio" controls preload="none"></audio></div>
+    <div id="hookList" class="music-only"></div>
+    <section id="arrangementSection" class="music-only" style="display:none">
+      <div class="arrangement-intro">
+        <div class="eyebrow">ARRANGEMENT GUIDE · V0.5.1</div>
+        <h3>自动配乐指导</h3>
+        <p id="arrangementHeadline"></p>
+        <p class="tag" id="arrangementBasis"></p>
+        <div class="principles" id="arrangementPrinciples"></div>
+      </div>
+      <div class="arrangement-timeline" id="arrangementTimeline"></div>
+      <div class="arrangement-player">
+        <b id="arrangementPreviewLabel">按建议试听</b>
+        <p class="tag">可试听整曲草稿，也可在每个段落中分别听 Pad、贝斯、鼓组、Fill 和原曲叠加效果。</p>
+        <div class="draft-actions" id="arrangementMasterActions"></div>
+        <audio id="arrangementPreviewAudio" controls preload="none"></audio>
+      </div>
+      <div id="arrangementList"></div>
+      <details>
+        <summary>查看指导方法、检查清单与样本依据</summary>
+        <ul class="facts" id="mixChecklist"></ul>
+        <div class="evidence-list" id="evidenceList"></div>
+        <p class="disclaimer" id="arrangementDisclaimer"></p>
+      </details>
+    </section>
+    <details class="music-only">
+      <summary>查看技术分析图与下载文件</summary>
+      <img id="overview" class="overview" alt="音乐分析图">
+      <p class="tag">上：波形和节拍；中：识别音符与动机；下：相似度越亮，表示两个时间位置的音高结构越相近。</p>
+    </details>
+    <div class="links" id="links"></div>
+  </section>
+</main>
+<button class="stop-recording" id="stopDock" hidden>停止录制 · Esc</button>
+<script>
+  const file = document.querySelector('#file');
+  const drop = document.querySelector('#drop');
+  const button = document.querySelector('#analyze');
+  const status = document.querySelector('#status');
+  const recent = document.querySelector('#recent');
+  const liveStart = document.querySelector('#liveStart');
+  const liveStop = document.querySelector('#liveStop');
+  const liveDevice = document.querySelector('#liveDevice');
+  const lampToggle = document.querySelector('#lampToggle');
+  const lampState = document.querySelector('#lampState');
+  const resetDesk = document.querySelector('#resetDesk');
+  const toyState = document.querySelector('#toyState');
+  resetDesk.addEventListener('click',async()=>{
+    try {
+      const r=await fetch('/api/live/lamp/reset-desk',{method:'POST'});
+      if(!r.ok)throw new Error((await r.json()).detail);
+    } catch(error){toyState.textContent='无法重新摆放：'+error.message;}
+  });
+  function renderLamp(lamp){
+    if(!lamp)return;
+    resetDesk.disabled=!lamp.connected;
+    const names={toy_car:'小红车',notebook:'笔记本'};
+    document.querySelector('#deskSight').textContent=lamp.rim_cm
+      ? '灯罩前缘相对底座中心（厘米）　X '+lamp.rim_cm[0]+'　Y '+lamp.rim_cm[1]+'　高度 '+lamp.rim_cm[2]+
+        '。灯头相机：'+(lamp.visible.map(o=>(names[o.model]||o.model)+' '+o.range_cm+' 厘米').join('、')||'当前未看见已标注物体')+'。'
+      : '连接台灯后可查看灯头位置与相机视野。';
+    toyState.textContent=lamp.toy
+      ? (lamp.toy.at_owner?'小车已到你手边':lamp.toy.moved_cm<0.5?'小车在出发位置':'小车在桌面上')+
+        ' · 距出发位置 '+lamp.toy.moved_cm.toFixed(1)+' 厘米'
+      : '笔记本旁的绿框是你的手边区。试着说「我有点沮丧」，看台灯把小车推过来。';
+    lampToggle.setAttribute('aria-pressed',String(lamp.enabled));
+    lampToggle.textContent=lamp.enabled?'断开台灯联动':'连接 Webots 台灯';
+    const message=lamp.connected?'Webots 已连接 · '+lamp.message:lamp.message;
+    if(lampState.textContent!==message)lampState.textContent=message;
+  }
+  lampToggle.addEventListener('click',async()=>{
+    lampToggle.disabled=true;
+    try{
+      const enabled=lampToggle.getAttribute('aria-pressed')!=='true';
+      const response=await fetch('/api/live/lamp?enabled='+enabled,{method:'POST'});
+      if(!response.ok)throw new Error('本地服务未响应');
+      renderLamp(await response.json());
+    }catch(error){lampState.textContent='联动失败：'+error.message;}
+    finally{lampToggle.disabled=false;}
+  });
+  let selected, serverOnline=false, currentResultId=null;
+  let livePolling=false, liveActive=false;
+  let liveChange=0, pendingAction='', startRequest=null, inlineStopVisible=false;
+  const stopDock=document.querySelector('#stopDock');
+  function syncControls(){
+    const recording=liveActive || pendingAction==='start';
+    liveStart.disabled=liveDevice.disabled=recording || pendingAction==='stop';
+    liveStop.disabled=stopDock.disabled=!recording || pendingAction==='stop';
+    stopDock.hidden=inlineStopVisible || liveStop.disabled;
+  }
+  new IntersectionObserver(([entry])=>{
+    inlineStopVisible=entry.intersectionRatio>=0.95;
+    syncControls();
+  },{threshold:[0,0.95]}).observe(liveStop);
+  const leadScoreState={score:null,downbeats:[],enabled:new Set(),page:-1,lastCurrent:''};
+  const speechState={prosody:null,emotion:null,duration:0,lastCurrent:''};
+  const SCORE_WINDOW_SECONDS=16;
+  function resultIdOf(p){ return p.run_id||p.analysis?.analysis?.run_id||'result'; }
+  function versioned(url,p){
+    if(!url)return '';
+    const separator=url.includes('?')?'&':'?';
+    return `${url}${separator}result=${encodeURIComponent(resultIdOf(p))}`;
+  }
+  function stopResultAudio(){
+    document.querySelectorAll('#result audio').forEach(audio=>{
+      audio.pause(); audio.removeAttribute('src'); audio.load();
+    });
+  }
+  function choose(f){ selected=f; status.textContent=f ? f.name : '尚未选择文件'; button.disabled=!f||!serverOnline; }
+  function clamp(value,min,max){ return Math.max(min,Math.min(max,value)); }
+  function renderLiveChart(history){
+    const svg=document.querySelector('#liveEmotionSvg');
+    const points=history||[], left=56,right=976,top=20,bottom=183;
+    const y=value=>bottom-clamp(Number(value)||0,0,1)*(bottom-top);
+    const x=index=>points.length<2?(left+right)/2:left+index/(points.length-1)*(right-left);
+    const path=key=>points.length<2?'':points.map((point,index)=>`${index?'L':'M'}${x(index).toFixed(1)} ${y(point[key]).toFixed(1)}`).join(' ');
+    const markup=[];
+    [0,.25,.5,.75,1].forEach(value=>{ const py=y(value); markup.push(`<line x1="${left}" y1="${py}" x2="${right}" y2="${py}" class="live-grid"/><text x="8" y="${py+4}" class="live-label">${Math.round(value*100)}%</text>`); });
+    markup.push(`<path d="${path('valence')}" class="live-path-v"/><path d="${path('arousal')}" class="live-path-a"/><path d="${path('dominance')}" class="live-path-d"/>`);
+    markup.push(`<text x="${left}" y="210" class="live-label">较早</text><text x="${right}" y="210" text-anchor="end" class="live-label">现在</text><text x="${left}" y="12" class="live-label">绿：愉悦度　红：激活度　紫：支配感</text>`);
+    svg.innerHTML=markup.join('');
+  }
+  // Category weights express proximity to prototypes in VAD space.
+  function describeTone(candidates, dimensions, metrics, uncertainty){
+    if (!Number.isFinite(metrics?.voiced_seconds) || metrics.voiced_seconds < 0.55)
+      return ['还没听清这句的语气', '有声部分太短，请靠近麦克风说完一句话。'];
+    if (!candidates?.length || !Number.isFinite(dimensions?.arousal))
+      return ['暂时读不出语气', '这段声音缺少情绪分析结果。'];
+    const [first, second] = candidates;
+    const labels = {'平静':'很平静','中性':'比较平常','愉快':'有些开心','悲伤':'有些低落',
+      '愤怒':'有些生气','恐惧/紧张':'有些紧张','惊讶/高唤醒':'比较激动'};
+    const ambiguous = !labels[first.label] || uncertainty?.label === '高' ||
+      first.probability < 0.32 || (second && first.probability-second.probability < 0.075);
+    let title;
+    if (ambiguous) {
+      title = dimensions.arousal >= 0.62 ? '听起来情绪有些强烈' :
+        dimensions.arousal < 0.38 ? '听起来语气比较舒缓' : '还听不出明显的情绪倾向';
+    } else {
+      title = '听起来' + labels[first.label];
+    }
+    const span = metrics.pitch_range_st;
+    const basis = Number.isFinite(span)
+      ? (span >= 6 ? '声音里的音高起伏较大' : span < 3 ? '声音里的音高起伏较小' : '声音里能听见一些音高变化') + '（约 ' + span.toFixed(1) + ' 个半音）。' : '';
+    return [title, basis + (ambiguous ? '几种听感接近，具体情绪还难分辨。' : '这是根据说话声音做的估计。')];
+  }
+  function renderTone(state){
+    const last = state.history?.at(-1);
+    const recent = last && Date.now()/1000-last.time < 5;
+    let scope = '实时语气听感', title, basis;
+    if (state.error || state.status==='error') {
+      title='这次分析遇到了问题'; basis=state.message;
+    } else if (last && state.vad && (!state.active || !state.receiving_audio || !state.speaking || !recent || !state.reading_blocked)) {
+      scope = !state.active ? '聆听已结束 · 最后一次听感' :
+        !state.receiving_audio || !state.speaking || !recent ? '上一次听感' : '最近一句的听感';
+      [title,basis]=describeTone(state.vad.hypotheses,state.vad,state.acoustic?.metrics,state.vad.uncertainty);
+      if(state.active && state.reading_blocked) scope='上一次听感';
+    } else if(!state.active) {
+      title=state.status==='stopped'?'本次还没有语气结果':'说一句话，听听你的语气';
+      basis='选择麦克风，点击开始，连续说一句完整的话。';
+    } else if(!state.receiving_audio) {
+      title='正在等待麦克风信号'; basis='检查输入设备，看看下方电平是否随说话变化。';
+    } else if(state.reading_blocked) {
+      title='还没听清这句的语气'; basis=state.reading_blocked;
+    } else {
+      title=state.speaking?'听到了，正在分析这句话':'正在听，等你开口';
+      basis='台灯先回应声音；连续说约两秒后，模型开始判断语气。';
+    }
+    for(const [id,value] of [['toneScope',scope],['toneTitle',title],['toneBasis',basis]]){
+      const el=document.getElementById(id);
+      if(el.textContent!==value)el.textContent=value;
+    }
+  }
+  function renderLive(state){
+    const commandLine=document.querySelector('#commandHealth');
+    const feedback=state.command_status==='可用' ? state.command_feedback || '中文口令已就绪，试试「陪我看书」或「摇摇头」。' : state.command_status || '中文口令正在准备。';
+    commandLine.textContent=state.active ? (state.command_backend ? state.command_backend+' · ' : '') + feedback + (state.lamp?.connected ? '' : ' 请连接 Webots 台灯以执行动作。') : '开始实时聆听后，这里会显示最近一句话的识别结果。';
+    renderLamp(state.lamp);
+    renderTone(state);
+    liveActive=Boolean(state.active);
+    const statusLabel={stopped:'已停止',idle:'未开始',starting:'正在打开麦克风',listening:'正在聆听',speaking:'检测到说话',error:'发生错误'}[state.status]||'等待中';
+    document.querySelector('#liveStatus').textContent=statusLabel;
+    const dot=document.querySelector('#liveDot'); dot.className=`live-dot ${state.status==='speaking'?'speaking':state.status==='listening'?'listening':state.status==='error'?'error':''}`;
+    syncControls();
+    const inputLabel=state.device ? [state.device.name,state.device.host,state.sample_rate ? (state.sample_rate/1000)+' kHz' : ''].filter(Boolean).join(' · ') : '';
+    document.querySelector('#liveMessage').textContent=(state.active && inputLabel ? inputLabel+' · ' : '')+(state.message||'');
+    document.querySelector('#liveLevel').textContent=state.level_dbfs==null?'—':`${Math.round(state.level_dbfs)}`;
+    const acoustic=state.acoustic||{},vad=state.vad||{};
+    document.querySelector('#liveActivation').textContent=acoustic.activation?.score==null?'—':`${acoustic.activation.score}/100`;
+    document.querySelector('#liveValence').textContent=vad.valence==null?'—':`${Math.round(vad.valence*100)}%`;
+    document.querySelector('#liveArousal').textContent=vad.arousal==null?'—':`${Math.round(vad.arousal*100)}%`;
+    const uncertainty=vad.uncertainty?.score==null?'':` · 不确定度 ${Math.round(vad.uncertainty.score*100)}%`;
+    const newest=(state.history||[]).at(-1);
+    const device=state.device?.name?`当前输入：“${state.device.name}”`:'尚未打开输入设备';
+    const reception=state.active?(state.receiving_audio?`已收到音频帧 · 内存缓存 ${state.captured_seconds||0} 秒`:'尚未收到音频帧，请检查设备或 Windows 麦克风权限'):'未在录制';
+    document.querySelector('#liveDetail').textContent=state.error?`错误详情：${state.error}`:newest?`${device} · ${reception} · 最近结果：表达激活度 ${newest.activation}/100${uncertainty}。`: `${device} · ${reception}${state.stream_warning?` · 音频警告：${state.stream_warning}`:''}`;
+    renderLiveChart(state.history||[]);
+  }
+  let preferredInput = null;
+  liveDevice.addEventListener("change",()=>{preferredInput=liveDevice.value;});
+  async function loadLiveDevices(){
+    try{
+      const response=await fetch('/api/live/devices',{cache:'no-store'});
+      if(!response.ok)return;
+      const {devices,preferred_key}=await response.json();
+      const current=preferredInput ?? preferred_key ?? '';
+      const preferred=devices.find(device=>device.is_default);
+      liveDevice.replaceChildren(new Option('自动 · Windows 默认麦克风'+(preferred?' · '+preferred.name:''),''));
+      for(const device of devices){
+        const label=device.name+' · '+device.sample_rate/1000+' kHz';
+        liveDevice.add(new Option(label,device.key));
+      }
+      if(current && !devices.some(device=>device.key===current)){
+        liveDevice.add(new Option('上次选择的麦克风已断开',current));
+      }
+      liveDevice.value=current;
+    }catch(_){ /* Automatic selection is resolved again when capture starts. */ }
+  }
+  window.addEventListener('focus',()=>{if(!liveActive && !pendingAction)loadLiveDevices();});
+  async function pollLive(){
+    if(livePolling || pendingAction)return;
+    const change=liveChange;
+    livePolling=true;
+    try{
+      const response=await fetch('/api/live/state',{cache:'no-store'});
+      const state=await response.json();
+      if(response.ok && change===liveChange && !pendingAction)renderLive(state);
+    }catch(_){ }
+    finally{ livePolling=false; }
+  }
+  async function postLive(path){
+    const response=await fetch('/api/live/'+path,{method:'POST'});
+    const state=await response.json();
+    if(!response.ok)throw new Error(state.detail||'本地服务未响应');
+    return state;
+  }
+  liveStart.addEventListener('click',async()=>{
+    const change=++liveChange;
+    pendingAction='start';
+    syncControls();
+    try{
+      const device=liveDevice.value;
+      startRequest=postLive('start?device_key='+encodeURIComponent(device));
+      const state=await startRequest;
+      if(change===liveChange)renderLive(state);
+    }catch(error){if(change===liveChange)document.querySelector('#liveMessage').textContent='启动失败：'+error.message;}
+    finally{startRequest=null;if(change===liveChange){pendingAction='';syncControls();}}
+  });
+  async function stopRecording(){
+    if(liveStop.disabled)return;
+    ++liveChange;
+    pendingAction='stop';
+    syncControls();
+    document.querySelector('#liveStatus').textContent='正在停止';
+    try{
+      // Start only spawns the capture process. Order stop after that acknowledgement.
+      if(startRequest)await startRequest.catch(()=>{});
+      renderLive(await postLive('stop'));
+    }catch(error){document.querySelector('#liveMessage').textContent='停止失败，请重试：'+error.message;}
+    finally{pendingAction='';syncControls();pollLive();}
+  }
+  liveStop.addEventListener('click',stopRecording);
+  stopDock.addEventListener('click',stopRecording);
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape' && !liveStop.disabled){event.preventDefault();stopRecording();}
+  });
+  async function checkHealth(showMessage=true){
+    try{
+      const response=await fetch('/api/health',{cache:'no-store'});
+      if(!response.ok)throw new Error();
+      serverOnline=true;
+      if(showMessage&&!selected)status.textContent='本地CPU服务已就绪，请选择音频';
+    }catch(_){
+      serverOnline=false;
+      if(showMessage)status.textContent='本地服务未运行：请重新双击 D:\\MelodyMap\\Start-MelodyMap.cmd，并保持命令窗口开启';
+    }
+    button.disabled=!selected||!serverOnline;
+    return serverOnline;
+  }
+  loadLiveDevices();
+  file.addEventListener('change',()=>choose(file.files[0]));
+  ['dragenter','dragover'].forEach(e=>drop.addEventListener(e,x=>{x.preventDefault();drop.classList.add('drag')}));
+  ['dragleave','drop'].forEach(e=>drop.addEventListener(e,x=>{x.preventDefault();drop.classList.remove('drag')}));
+  drop.addEventListener('drop',e=>choose(e.dataTransfer.files[0]));
+  button.addEventListener('click',async()=>{
+    if(!selected)return;
+    if(!await checkHealth(false)){
+      status.textContent='无法连接本地服务：请重新双击启动器，并保持命令窗口开启';
+      button.disabled=true; return;
+    }
+    button.disabled=true; status.textContent='正在本地分析，CPU首次运行可能需要几分钟…';
+    const selectedMode=document.querySelector('input[name="analysisMode"]:checked').value;
+    const vocalMode=selectedMode==='vocals',speechMode=selectedMode==='speech';
+    const progressLabel=speechMode?'正在提取连续语气曲线':vocalMode?'正在分离人声并分析':'正在本地分析';
+    status.textContent=`${progressLabel}；请保持窗口开启…`;
+    const started=Date.now();
+    const elapsedTimer=setInterval(()=>{ const sec=Math.floor((Date.now()-started)/1000); status.textContent=`${progressLabel} · 已用时 ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`; },1000);
+    const data=new FormData(); data.append('file',selected); data.append('separate_vocals',vocalMode?'true':'false'); data.append('analysis_mode',speechMode?'speech':'music');
+    try{
+      const response=await fetch('/api/analyze',{method:'POST',body:data});
+      const payload=await response.json();
+      if(!response.ok) throw new Error(payload.detail||'分析失败');
+      render(payload); status.textContent=`分析完成：${payload.source_name||selected.name} · 结果 ${resultIdOf(payload)}`;
+    }catch(error){
+      status.textContent=error instanceof TypeError
+        ? '连接中断：本地服务已经停止。请查看启动窗口或 D:\\MelodyMap\\logs\\server.log，然后重新启动 MelodyMap。'
+        : '失败：'+error.message;
+    }
+    finally{ clearInterval(elapsedTimer); button.disabled=false; }
+  });
+  function render(p){
+    stopResultAudio();
+    currentResultId=resultIdOf(p);
+    const s=p.summary, urls=Object.fromEntries(Object.entries(p.artifact_urls||{}).map(([key,url])=>[key,versioned(url,p)]));
+    const explanation=p.explanation||{};
+    const isSpeech=s.kind==='speech'||p.analysis?.analysis?.kind==='speech';
+    document.querySelectorAll('.music-only').forEach(element=>{
+      if(isSpeech)element.style.display='none';
+      else element.style.removeProperty('display');
+    });
+    document.querySelector('#mainListenGrid').classList.toggle('single',isSpeech);
+    document.querySelector('#speechProsodySection').style.display=isSpeech?'block':'none';
+    if(isSpeech){
+      document.querySelector('#resultEyebrow').textContent='VOICE PROSODY RESULT · V0.8';
+      document.querySelector('#resultIdentity').textContent=`当前语音：${p.source_name||p.analysis?.track?.title||'未知'} · 结果 ${currentResultId}`;
+      const prosody=p.analysis?.speech_prosody, emotion=prosody?.emotion_vad;
+      const reading=emotion && describeTone(emotion.category_hypotheses,emotion.overall,prosody.metrics,emotion.uncertainty);
+      document.querySelector('#headline').textContent=reading ? '整段语音'+reading[0] : explanation.headline||'语气旋律分析完成';
+      document.querySelector('#plainLanguage').textContent=reading?.[1] || explanation.plain_language||'';
+      document.querySelector('#facts').innerHTML=(explanation.facts||[]).map(f=>`<li>${f}</li>`).join('');
+      document.querySelector('#bpm').textContent=s.median_f0_hz??'—';
+      document.querySelector('#key').textContent=s.pitch_range_st??'—';
+      document.querySelector('#notes').textContent=s.intensity_range_db??'—';
+      document.querySelector('#beats').textContent=s.speech_pulse_rate_hz??'—';
+      document.querySelector('#hooks').textContent=s.emphasis_count??0;
+      document.querySelector('#metricLabelBpm').textContent='中位音高 Hz';
+      document.querySelector('#metricLabelKey').textContent='音高跨度 半音';
+      document.querySelector('#metricLabelNotes').textContent='响度动态 dB';
+      document.querySelector('#metricLabelBeats').textContent='语音脉冲/秒';
+      document.querySelector('#metricLabelHooks').textContent='强调候选';
+      document.querySelector('#originalAudioHeading').textContent='原始语音';
+      document.querySelector('#originalAudioDescription').textContent='播放时黑色游标会同步移动，当前强调候选会变为红色。';
+      document.querySelector('#originalAudio').src=urls.audio;
+      document.querySelector('#melodyAudio').removeAttribute('src');
+      renderSpeechProsody(p);
+      const speechLabels={analysis:'完整分析JSON',notes_json:'兼容空音符JSON',audio:'标准化语音',speech_prosody:'语气分析JSON',speech_contour_csv:'连续语气曲线CSV',emotion_vad:'情绪维度JSON',emotion_vad_timeline:'情绪维度时间线CSV'};
+      document.querySelector('#links').innerHTML=Object.entries(urls).map(([k,v])=>`<a href="${v}" download>${speechLabels[k]||k}</a>`).join('');
+      document.querySelector('#result').style.display='block';
+      document.querySelector('#result').scrollIntoView({behavior:'smooth'});
+      return;
+    }
+    speechState.prosody=null;
+    document.querySelector('#resultEyebrow').textContent='AI Listening Result';
+    document.querySelector('#resultIdentity').textContent=`当前歌曲：${p.source_name||p.analysis?.track?.title||'未知'} · 结果 ${currentResultId}`;
+    document.querySelector('#headline').textContent=explanation.headline||'音乐分析完成';
+    document.querySelector('#plainLanguage').textContent=explanation.plain_language||'';
+    document.querySelector('#facts').innerHTML=(explanation.facts||[]).map(f=>`<li>${f}</li>`).join('');
+    document.querySelector('#bpm').textContent=s.bpm??'—';
+    document.querySelector('#key').textContent=s.key??'—';
+    document.querySelector('#notes').textContent=s.note_count;
+    document.querySelector('#beats').textContent=s.beat_count;
+    document.querySelector('#hooks').textContent=s.hook_count??0;
+    document.querySelector('#metricLabelBpm').textContent='BPM';
+    document.querySelector('#metricLabelKey').textContent='调性估计';
+    document.querySelector('#metricLabelNotes').textContent='音符';
+    document.querySelector('#metricLabelBeats').textContent='节拍';
+    document.querySelector('#metricLabelHooks').textContent='Hook候选';
+    document.querySelector('#originalAudioHeading').textContent='原始音乐';
+    document.querySelector('#originalAudioDescription').textContent='标准化后的完整音频；点击时间线会从对应位置播放。';
+    document.querySelector('#originalAudio').src=urls.audio;
+    document.querySelector('#melodyAudio').src=urls.melody_audio||'';
+    renderLeadScore(p);
+    const stemSection=document.querySelector('#stemSection');
+    if(urls.vocals&&urls.instrumental){
+      stemSection.style.display='block';
+      document.querySelector('#vocalsAudio').src=urls.vocals;
+      document.querySelector('#instrumentalAudio').src=urls.instrumental;
+      const separation=p.separation||{};
+      document.querySelector('#separationDecision').textContent=`${separation.decision||'已完成人声与伴奏分离'} 分离耗时 ${separation.elapsed_s??'—'} 秒，人声能量比例 ${separation.vocal_energy_ratio!=null?Math.round(separation.vocal_energy_ratio*1000)/10+'%':'—'}。`;
+    }else{
+      stemSection.style.display='none';
+      document.querySelector('#vocalsAudio').removeAttribute('src');
+      document.querySelector('#instrumentalAudio').removeAttribute('src');
+    }
+    document.querySelector('#overview').src=urls.overview+(urls.overview.includes('?')?'&':'?')+'v='+Date.now();
+    const reelSection=document.querySelector('#hookReelSection');
+    if(urls.hook_reel){ reelSection.style.display='block'; document.querySelector('#hookReelAudio').src=urls.hook_reel; }
+    else { reelSection.style.display='none'; document.querySelector('#hookReelAudio').removeAttribute('src'); }
+    renderTimeline(p);
+    const hooks=p.analysis.hooks||[];
+    const previews=Object.fromEntries((p.hook_preview_urls||[]).map(x=>[x.hook_id,{...x,original_url:versioned(x.original_url,p),focus_url:versioned(x.focus_url,p),melody_url:versioned(x.melody_url,p)}]));
+    const colors=['#facc15','#fb7185','#34d399','#a78bfa'];
+    const componentLabels={repeat_strength:'复现强度',melodic_memorability:'旋律记忆性',rhythmic_stability:'节奏稳定性',focus_prominence:'声部突出度',structural_reach:'结构跨度'};
+    document.querySelector('#hookList').innerHTML=hooks.length ? hooks.map((h,i)=>{
+      const preview=previews[h.id]||{};
+      const occurrences=h.occurrences.map(o=>`<button class="occurrence" data-seek="${o.start_s}">${formatTime(o.start_s)}</button>`).join('');
+      const focusLabel=p.separation?.analysis_source==='vocals'?'分离人声':'分析声部';
+      const reasons=(h.reasons||[]).map(reason=>`<li>${reason}</li>`).join('');
+      const components=Object.entries(h.components||{}).map(([key,value])=>`<div class="score-item"><b>${value}</b>${componentLabels[key]||key}</div>`).join('');
+      const label=h.id.replace('hook-','');
+      return `<article class="hook" style="--hook-color:${colors[i%colors.length]}"><div class="motif-head"><div class="hook-title"><div class="hook-score" style="--score:${h.score}%"><span>${h.score}</span></div><div><div class="eyebrow">HOOK ${label}</div><b>${h.label}</b><div class="tag">约 ${h.duration_s} 秒 · 复现 ${h.occurrence_count} 次 · 判断把握 ${Math.round(h.confidence*100)}%</div></div></div><div class="occurrences">${occurrences}</div></div><div class="score-grid">${components}</div><ul class="hook-reasons">${reasons}</ul><div class="motif-actions"><button data-preview="${preview.original_url||''}" data-label="Hook ${label} · 原曲">听原曲</button><button data-preview="${preview.focus_url||''}" data-label="Hook ${label} · ${focusLabel}">听${focusLabel}</button><button data-preview="${preview.melody_url||''}" data-label="Hook ${label} · AI旋律">听AI旋律</button></div><p class="disclaimer">${h.disclaimer||'分数用于候选排序，请以实际试听为准。'}</p></article>`;
+    }).join('') : '<p>本次没有发现足够稳定的完整 Hook 乐句；可尝试更清晰或更长的片段。</p>';
+    renderArrangement(p);
+    bindResultActions();
+    const labels={analysis:'分析JSON',notes_json:'音符JSON',notes_csv:'音符CSV',midi:'MIDI',overview:'结果图',audio:'标准化音频',melody_audio:'AI旋律WAV',lead_score:'主导线乐谱JSON',hook_reel:'记忆点集锦WAV',arrangement_guide:'配乐指导JSON',arrangement_csv:'配乐计划CSV',arrangement_pad:'整曲Pad草稿',arrangement_bass:'整曲贝斯草稿',arrangement_drums:'整曲鼓组草稿',arrangement_fill:'整曲Fill草稿',arrangement_draft:'整曲配乐草稿',arrangement_with_original:'原曲+配乐草稿',summary:'通俗摘要JSON',vocals:'人声轨WAV',instrumental:'伴奏轨WAV',separation_log:'分离日志'};
+    document.querySelector('#links').innerHTML=Object.entries(urls).map(([k,v])=>`<a href="${v}" download>${labels[k]||k}</a>`).join('');
+    document.querySelector('#result').style.display='block';
+    document.querySelector('#result').scrollIntoView({behavior:'smooth'});
+  }
+  function formatTime(seconds){ const m=Math.floor(seconds/60),s=Math.floor(seconds%60); return `${m}:${String(s).padStart(2,'0')}`; }
+  function renderSpeechProsody(p){
+    const prosody=p.analysis?.speech_prosody;
+    if(!prosody)return;
+    speechState.prosody=prosody;
+    speechState.duration=Number(p.analysis?.track?.duration_s||1);
+    speechState.lastCurrent='';
+    document.querySelector('#speechProsodyHeadline').textContent=prosody.headline;
+    document.querySelector('#speechExtractionConfidence').textContent=`声学提取把握 ${Math.round((prosody.metrics?.extraction_confidence||0)*100)}%`;
+    document.querySelector('#speechActivationValue').textContent=`${prosody.activation.score}/100`;
+    document.querySelector('#speechActivationMeaning').textContent=`${prosody.activation.label} · ${prosody.activation.meaning}`;
+    document.querySelector('#speechActivationFill').style.width=`${prosody.activation.score}%`;
+    const components=prosody.activation.components||{};
+    const evidence=[['音高动态',components.pitch_dynamics],['响度动态',components.intensity_dynamics],['时间活跃度',components.temporal_activity],['强调密度',components.emphasis_density]];
+    document.querySelector('#speechEvidence').innerHTML=evidence.map(([label,value])=>`<div><b>${value}/100</b><span>${label}</span></div>`).join('');
+    const events=prosody.emphasis_events||[];
+    document.querySelector('#speechEvents').innerHTML=events.length?events.map((event,index)=>`<button class="speech-event" data-speech-event="${index}" data-seek="${event.start_s}">${formatTime(event.start_s)} · ${event.strength} · ${event.direction}${Math.abs(event.pitch_shift_st).toFixed(1)}半音${event.perfect_fifth_scale?' · 纯五度量级':''}</button>`).join(''):'<span class="tag">没有检测到持续的强调候选</span>';
+    document.querySelectorAll('[data-speech-event]').forEach(button=>button.onclick=()=>playOriginalAt(button.dataset.seek));
+    document.querySelector('#speechProsodyDisclaimer').textContent=`${prosody.baseline.note} ${prosody.disclaimer}`;
+    renderEmotionVad(prosody.emotion_vad);
+    renderSpeechChart();
+    updateSpeechHighlight(0);
+  }
+  function renderEmotionVad(emotion){
+    const panel=document.querySelector('#emotionVadPanel');
+    if(!emotion){panel.style.display='none';speechState.emotion=null;return;}
+    panel.style.display='block';speechState.emotion=emotion;
+    const overall=emotion.overall||{},uncertainty=emotion.uncertainty||{};
+    const percent=value=>`${Math.round(Number(value||0)*100)}%`;
+    document.querySelector('#vadValence').textContent=percent(overall.valence);
+    document.querySelector('#vadArousal').textContent=percent(overall.arousal);
+    document.querySelector('#vadDominance').textContent=percent(overall.dominance);
+    document.querySelector('#vadValenceLabel').textContent=overall.valence_label||'';
+    document.querySelector('#vadArousalLabel').textContent=overall.arousal_label||'';
+    document.querySelector('#vadDominanceLabel').textContent=overall.dominance_label||'';
+    document.querySelector('#vadUncertainty').textContent=`不确定度 ${percent(uncertainty.score)} · ${uncertainty.label||'—'}`;
+    document.querySelector('#vadCategories').innerHTML=(emotion.category_hypotheses||[]).map(item=>`<div class="category-row" title="${item.basis}"><span>${item.label}</span><div class="category-track"><div class="category-fill" style="width:${Math.round(item.probability*100)}%"></div></div><b>${Math.round(item.probability*100)}%</b></div>`).join('');
+    document.querySelector('#vadLicenseNote').textContent=`${emotion.license?.note||''} ${uncertainty.reasons?.join(' ')||''}`;
+    renderEmotionVadChart();
+  }
+  function renderEmotionVadChart(){
+    const emotion=speechState.emotion,duration=Math.max(speechState.duration,.1);
+    if(!emotion)return;
+    const svg=document.querySelector('#emotionVadSvg'),left=58,right=980,top=22,bottom=185,width=right-left,height=bottom-top;
+    const x=time=>left+Math.max(0,Math.min(duration,Number(time)))/duration*width;
+    const y=value=>bottom-Math.max(0,Math.min(1,Number(value)))*height;
+    const markup=[];
+    [0,.25,.5,.75,1].forEach(value=>markup.push(`<line x1="${left}" y1="${y(value)}" x2="${right}" y2="${y(value)}" class="vad-gridline"/><text x="10" y="${y(value)+4}" class="prosody-label">${Math.round(value*100)}%</text>`));
+    const series=[['valence','vad-valence','#16a34a'],['arousal','vad-arousal','#ef4444'],['dominance','vad-dominance','#7c3aed']];
+    series.forEach(([key,className,color])=>{
+      const points=(emotion.timeline||[]).map(item=>[x(item.center_s),y(item[key])]);
+      if(points.length)markup.push(`<path d="${points.map((point,index)=>`${index?'L':'M'}${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(' ')}" class="${className}"/>`);
+      points.forEach(point=>markup.push(`<circle cx="${point[0].toFixed(1)}" cy="${point[1].toFixed(1)}" r="4" fill="${color}" class="vad-point"/>`));
+    });
+    markup.push(`<text x="${left}" y="216" class="prosody-label">绿：愉悦度</text><text x="${left+110}" y="216" class="prosody-label">红：激活度</text><text x="${left+220}" y="216" class="prosody-label">紫：支配感</text>`);
+    markup.push(`<line id="emotionPlayhead" x1="${left}" y1="${top}" x2="${left}" y2="${bottom}" class="vad-playhead"/>`);
+    svg.innerHTML=markup.join('');
+  }
+  function renderSpeechChart(){
+    const prosody=speechState.prosody,duration=Math.max(speechState.duration,0.1);
+    if(!prosody)return;
+    const svg=document.querySelector('#speechProsodySvg'),left=66,right=980,width=right-left;
+    const x=time=>left+Math.max(0,Math.min(duration,Number(time)))/duration*width;
+    const pitchY=value=>122-Math.max(-12,Math.min(12,Number(value)))/12*82;
+    const intensityY=value=>282-(Math.max(-60,Math.min(0,Number(value)))+60)/60*54;
+    const markup=[];
+    [-12,-7,0,7,12].forEach(value=>{
+      const y=pitchY(value),label=value===0?'个人基线':`${value>0?'+':''}${value} st`;
+      markup.push(`<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" class="${value===0?'prosody-baseline':'prosody-grid'}"/><text x="8" y="${y+4}" class="prosody-label">${label}</text>`);
+    });
+    markup.push(`<text x="8" y="249" class="prosody-label">响度</text><line x1="${left}" y1="228" x2="${right}" y2="228" class="prosody-grid"/>`);
+    (prosody.emphasis_events||[]).forEach(event=>{
+      markup.push(`<rect x="${x(event.start_s)}" y="28" width="${Math.max(4,x(event.end_s)-x(event.start_s))}" height="258" rx="4" class="prosody-emphasis"/>`);
+    });
+    (prosody.phrase_shifts||[]).forEach(event=>{
+      const px=x(event.time_s);
+      markup.push(`<line x1="${px}" y1="24" x2="${px}" y2="286" class="prosody-shift"/><text x="${px+4}" y="22" class="prosody-label">${event.direction}${Math.abs(event.interval_st).toFixed(1)} st</text>`);
+    });
+    const pitchSegments=[]; let current=[];
+    (prosody.contour||[]).forEach(point=>{
+      if(point.relative_semitones==null){ if(current.length>1)pitchSegments.push(current); current=[]; return; }
+      current.push([x(point.time_s),pitchY(point.relative_semitones)]);
+    });
+    if(current.length>1)pitchSegments.push(current);
+    pitchSegments.forEach(segment=>markup.push(`<path d="${segment.map((point,index)=>`${index?'L':'M'}${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(' ')}" class="prosody-pitch"/>`));
+    const intensity=(prosody.contour||[]).map(point=>[x(point.time_s),intensityY(point.intensity_db)]);
+    if(intensity.length>1)markup.push(`<path d="${intensity.map((point,index)=>`${index?'L':'M'}${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(' ')}" class="prosody-intensity"/>`);
+    for(let fraction=0;fraction<=1;fraction+=.25){ const px=left+fraction*width; markup.push(`<text x="${px}" y="305" text-anchor="middle" class="prosody-label">${formatTime(duration*fraction)}</text>`); }
+    markup.push(`<line id="speechPlayhead" x1="${left}" y1="16" x2="${left}" y2="288" class="prosody-playhead"/>`);
+    svg.innerHTML=markup.join('');
+  }
+  function updateSpeechHighlight(time){
+    const prosody=speechState.prosody;
+    if(!prosody)return;
+    const duration=Math.max(speechState.duration,.1),x=66+Math.max(0,Math.min(duration,Number(time)))/duration*(980-66);
+    const playhead=document.querySelector('#speechPlayhead'); if(playhead){playhead.setAttribute('x1',x);playhead.setAttribute('x2',x);}
+    const emotionPlayhead=document.querySelector('#emotionPlayhead');
+    if(emotionPlayhead){const emotionX=58+Math.max(0,Math.min(duration,Number(time)))/duration*(980-58);emotionPlayhead.setAttribute('x1',emotionX);emotionPlayhead.setAttribute('x2',emotionX);}
+    let current=null;
+    (prosody.emphasis_events||[]).forEach((event,index)=>{
+      const active=time>=Number(event.start_s)-.04&&time<=Number(event.end_s)+.04;
+      const button=document.querySelector(`[data-speech-event="${index}"]`); if(button)button.classList.toggle('active',active);
+      if(active)current=event;
+    });
+    const nearest=(prosody.contour||[]).reduce((best,point)=>Math.abs(Number(point.time_s)-time)<Math.abs(Number(best.time_s)-time)?point:best,(prosody.contour||[])[0]||{time_s:0});
+    const detail=current?`${current.strength}：音高${current.direction}${Math.abs(current.pitch_shift_st).toFixed(1)}半音，响度${Number(current.intensity_delta_db)>=0?'+':''}${current.intensity_delta_db} dB`:nearest.relative_semitones!=null?`当前相对音高 ${Number(nearest.relative_semitones)>=0?'+':''}${nearest.relative_semitones} 半音`:'当前为停顿或无声段';
+    if(detail!==speechState.lastCurrent){document.querySelector('#speechCurrentState').textContent=detail;speechState.lastCurrent=detail;}
+  }
+  function leadDiatonicIndex(midi){
+    const letter=[0,0,1,1,2,3,3,4,4,5,5,6][midi%12];
+    return (Math.floor(midi/12)-1)*7+letter;
+  }
+  function scoreY(midi,bottom,trackTop){
+    const raw=bottom-(leadDiatonicIndex(midi)-30)*5;
+    return Math.max(trackTop+8,Math.min(trackTop+104,raw));
+  }
+  function renderLeadScore(p){
+    const score=p.analysis?.lead_score;
+    const section=document.querySelector('#leadScoreSection');
+    if(!score?.tracks?.length){ section.style.display='none'; leadScoreState.score=null; return; }
+    section.style.display='block';
+    leadScoreState.score=score;
+    leadScoreState.downbeats=(p.analysis.beats||[]).filter(item=>item.is_downbeat).map(item=>Number(item.time_s));
+    leadScoreState.enabled=new Set(score.tracks.map(track=>track.id));
+    leadScoreState.page=-1;
+    leadScoreState.lastCurrent='';
+    document.querySelector('#leadScoreHeadline').textContent=score.headline;
+    document.querySelector('#leadScoreCount').textContent=`${score.voice_count} 条候选主导线`;
+    document.querySelector('#leadScoreDisclaimer').textContent=`${score.confidence_note} ${score.disclaimer}`;
+    document.querySelector('#leadScoreControls').innerHTML=score.tracks.map(track=>`<label class="score-toggle"><input type="checkbox" data-lead-track="${track.id}" checked><span>${track.label} · ${track.note_count} 音符 · 把握 ${Math.round(track.confidence*100)}%</span></label>`).join('');
+    document.querySelectorAll('[data-lead-track]').forEach(input=>input.onchange=()=>{
+      if(input.checked)leadScoreState.enabled.add(input.dataset.leadTrack);
+      else leadScoreState.enabled.delete(input.dataset.leadTrack);
+      leadScoreState.page=-1;
+      renderScorePage(document.querySelector('#originalAudio').currentTime||0,true);
+    });
+    renderScorePage(0,true);
+  }
+  function renderScorePage(time,force=false){
+    const score=leadScoreState.score;
+    if(!score)return;
+    const page=Math.floor(Math.max(0,time)/SCORE_WINDOW_SECONDS);
+    if(!force&&page===leadScoreState.page){ updateScoreHighlight(time); return; }
+    leadScoreState.page=page;
+    const start=page*SCORE_WINDOW_SECONDS,end=start+SCORE_WINDOW_SECONDS;
+    const tracks=score.tracks.filter(track=>leadScoreState.enabled.has(track.id));
+    const trackHeight=118,topMargin=24,height=Math.max(150,topMargin+tracks.length*trackHeight+18);
+    const x1=105,x2=980,span=x2-x1;
+    const svg=document.querySelector('#leadScoreSvg');
+    svg.setAttribute('viewBox',`0 0 1000 ${height}`);
+    const markup=[];
+    tracks.forEach((track,trackIndex)=>{
+      const trackTop=topMargin+trackIndex*trackHeight,bottom=trackTop+72;
+      markup.push(`<text x="10" y="${trackTop+22}" class="score-label">${track.label}</text><text x="65" y="${trackTop+66}" class="score-label" style="font-size:34px">𝄞</text>`);
+      for(let line=0;line<5;line++){
+        const y=bottom-line*10;
+        markup.push(`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" class="score-staff-line"/>`);
+      }
+      leadScoreState.downbeats.filter(value=>value>=start&&value<end).forEach(value=>{
+        const x=x1+(value-start)/SCORE_WINDOW_SECONDS*span;
+        markup.push(`<line x1="${x.toFixed(2)}" y1="${bottom-40}" x2="${x.toFixed(2)}" y2="${bottom}" class="score-bar-line"/>`);
+      });
+      (track.events||[]).filter(note=>note.end_s>=start&&note.start_s<end).forEach(note=>{
+        const noteStart=Math.max(start,Number(note.start_s)),noteEnd=Math.min(end,Number(note.end_s));
+        const x=x1+(noteStart-start)/SCORE_WINDOW_SECONDS*span;
+        const tailX=Math.max(x+5,x1+(noteEnd-start)/SCORE_WINDOW_SECONDS*span);
+        const y=scoreY(Number(note.pitch_midi),bottom,trackTop);
+        const voiceClass=track.rank===2?' voice-2':track.rank===3?' voice-3':'';
+        const step=leadDiatonicIndex(Number(note.pitch_midi));
+        if(step<30){ for(let ledger=28;ledger>=step;ledger-=2){ const ledgerY=bottom-(ledger-30)*5; markup.push(`<line x1="${x-8}" y1="${ledgerY}" x2="${x+8}" y2="${ledgerY}" class="score-ledger"/>`); } }
+        if(step>38){ for(let ledger=40;ledger<=step;ledger+=2){ const ledgerY=bottom-(ledger-30)*5; markup.push(`<line x1="${x-8}" y1="${ledgerY}" x2="${x+8}" y2="${ledgerY}" class="score-ledger"/>`); } }
+        markup.push(`<line x1="${x}" y1="${y}" x2="${tailX.toFixed(2)}" y2="${y}" class="score-duration"/>`);
+        markup.push(`<g data-score-seek="${note.start_s}" aria-label="${track.label} ${note.pitch_name}，${formatTime(note.start_s)}"><ellipse cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" rx="7" ry="5" transform="rotate(-18 ${x.toFixed(2)} ${y.toFixed(2)})" class="score-note${voiceClass}" data-start="${note.start_s}" data-end="${note.end_s}" data-pitch="${note.pitch_name}" data-track="${track.label}"/><text x="${x+8}" y="${y-7}" class="score-note-label">${note.pitch_name.includes('#')?'♯':''}</text></g>`);
+      });
+    });
+    const playheadX=x1+(Math.max(start,Math.min(end,time))-start)/SCORE_WINDOW_SECONDS*span;
+    markup.push(`<line id="scorePlayhead" x1="${playheadX}" y1="8" x2="${playheadX}" y2="${height-8}" class="score-playhead"/>`);
+    svg.innerHTML=markup.join('');
+    svg.onclick=event=>{
+      const target=event.target.closest('[data-score-seek]');
+      if(target)playOriginalAt(target.dataset.scoreSeek);
+    };
+    document.querySelector('#scoreWindowLabel').textContent=`乐谱页 ${formatTime(start)}–${formatTime(end)} · 随原曲自动翻页`;
+    updateScoreHighlight(time);
+  }
+  function updateScoreHighlight(time){
+    if(!leadScoreState.score)return;
+    const start=leadScoreState.page*SCORE_WINDOW_SECONDS;
+    if(time<start||time>=start+SCORE_WINDOW_SECONDS){ renderScorePage(time,true); return; }
+    const x=105+(time-start)/SCORE_WINDOW_SECONDS*(980-105);
+    const playhead=document.querySelector('#scorePlayhead');
+    if(playhead){ playhead.setAttribute('x1',x); playhead.setAttribute('x2',x); }
+    const current=[];
+    document.querySelectorAll('.score-note').forEach(note=>{
+      const active=time>=Number(note.dataset.start)-0.035&&time<=Number(note.dataset.end)+0.035;
+      note.classList.toggle('active',active);
+      if(active)current.push(`${note.dataset.track} ${note.dataset.pitch}`);
+    });
+    const text=current.length?current.join(' · '):'当前没有主导音符起音';
+    if(text!==leadScoreState.lastCurrent){ document.querySelector('#scoreCurrentNotes').textContent=text; leadScoreState.lastCurrent=text; }
+  }
+  function renderArrangement(p){
+    const guide=p.analysis.arrangement_guide;
+    const section=document.querySelector('#arrangementSection');
+    if(!guide||!guide.sections?.length){ section.style.display='none'; return; }
+    section.style.display='block';
+    document.querySelector('#arrangementHeadline').textContent=guide.headline;
+    const summary=guide.summary||{};
+    document.querySelector('#arrangementBasis').textContent=`分段依据：${summary.boundary_basis||'自动时窗'}${summary.bars_per_section?`，每段约 ${summary.bars_per_section} 小节`:''} · 和声平均把握 ${Math.round((summary.average_chord_confidence||0)*100)}%${summary.manual_harmony_check_recommended?'，建议人工复核和弦':''}`;
+    document.querySelector('#arrangementPrinciples').innerHTML=(guide.principles||[]).map(item=>`<div class="principle">${item}</div>`).join('');
+    const master=Object.fromEntries(Object.entries(p.artifact_urls||{}).map(([key,url])=>[key,versioned(url,p)]));
+    const masterButtons=[['arrangement_pad','听整曲 Pad'],['arrangement_bass','听整曲贝斯'],['arrangement_drums','听整曲鼓组'],['arrangement_fill','听整曲 Fill'],['arrangement_draft','听整曲草稿'],['arrangement_with_original','听原曲+草稿']].filter(([key])=>master[key]);
+    document.querySelector('#arrangementMasterActions').innerHTML=masterButtons.map(([key,label])=>`<button class="${key==='arrangement_with_original'?'primary-draft':''}" data-arrangement-preview="${master[key]}" data-arrangement-label="${label}">${label}</button>`).join('');
+    const duration=p.analysis.track.duration_s||1, sectionColors=['#fde68a','#bfdbfe','#c4b5fd','#a7f3d0','#fecdd3','#fed7aa'];
+    document.querySelector('#arrangementTimeline').innerHTML=guide.sections.map((item,index)=>{
+      const width=Math.max((item.end_s-item.start_s)/duration*100,3);
+      return `<button class="arrangement-block" data-seek="${item.start_s}" style="width:${width}%;background:${sectionColors[index%sectionColors.length]}" title="${item.label} · ${formatTime(item.start_s)}">${item.index}<br>${item.label}</button>`;
+    }).join('');
+    const previews=Object.fromEntries((p.arrangement_preview_urls||[]).map(item=>[item.section_index,{...item,urls:Object.fromEntries(Object.entries(item.urls||{}).map(([key,url])=>[key,versioned(url,p)]))}]));
+    document.querySelector('#arrangementList').innerHTML=guide.sections.map(item=>{
+      const chords=item.chord_candidates?.length?item.chord_candidates.join(' → '):'未稳定识别';
+      const hookBadge=item.hook_ids?.length?`<span class="pill">覆盖 ${item.hook_ids.join('、')}</span>`:'';
+      const gaps=(item.available_gaps||[]).map(g=>`<button class="occurrence" data-seek="${g.start_s}">${formatTime(g.start_s)} 空 ${g.duration_s}s</button>`).join('')||'<span class="tag">没有明显长空隙</span>';
+      const roles=(item.recommended_roles||[]).map(role=>`<div class="role-card"><b>${role.role}</b><small>${(role.instruments||[]).join(' / ')}</small><p>${role.action}</p><small>依据：${role.reason}</small></div>`).join('')||'<div class="role-card"><b>保持简洁</b><p>当前没有足够证据建议新增明确声部；先保留原编配。</p></div>';
+      const avoid=(item.avoid||[]).map(x=>`<div>• ${x}</div>`).join('')||'• 暂无额外禁忌，仍需等响度试听';
+      const moves=(item.mix_moves||[]).map(x=>`<div>• ${x}</div>`).join('')||'• 保持电平余量并进行原版/新增版 A/B';
+      const preview=previews[item.index]||{}, audio=preview.urls||{};
+      const draftButtons=[['pad','Pad'],['bass','贝斯'],['drums','鼓组'],['fill','Fill'],['draft','配乐草稿'],['with_original','原曲+草稿']].filter(([key])=>audio[key]).map(([key,label])=>`<button class="${key==='with_original'?'primary-draft':''}" data-arrangement-preview="${audio[key]}" data-arrangement-label="第 ${item.index} 段 · ${label}">听${label}</button>`).join('');
+      const fillMode=preview.fill_mode?`<span class="pill">Fill：${preview.fill_mode}</span>`:'';
+      return `<article class="guide-card"><div class="guide-head"><div><div class="eyebrow">SECTION ${item.index}</div><h3>${item.label}</h3><div class="tag">${formatTime(item.start_s)}–${formatTime(item.end_s)} · 建议把握 ${Math.round(item.confidence*100)}%</div></div><div class="occurrences"><button class="occurrence" data-seek="${item.start_s}">从原曲试听</button>${hookBadge}</div></div><div class="guide-meta"><span class="pill">${item.energy_label} ${Math.round(item.energy*100)}</span><span class="pill">和声 ${chords}</span><span class="pill">和声把握 ${Math.round(item.chord_confidence*100)}%</span><span class="pill">主旋律占用 ${Math.round(item.vocal_or_melody_occupancy*100)}%</span><span class="pill">低/中/高频 ${Math.round(item.spectral_balance.low*100)}/${Math.round(item.spectral_balance.mid*100)}/${Math.round(item.spectral_balance.high*100)}%</span>${fillMode}</div><div class="draft-actions">${draftButtons||'<span class="tag">尚未生成试听草稿</span>'}</div><div><b>可用空隙</b><div class="occurrences">${gaps}</div></div><div class="role-grid">${roles}</div><div class="guide-columns"><div class="guide-note"><b>避免</b>${avoid}</div><div class="guide-note mix"><b>混音动作</b>${moves}</div></div></article>`;
+    }).join('');
+    document.querySelector('#mixChecklist').innerHTML=(guide.mix_checklist||[]).map(item=>`<li>${item}</li>`).join('');
+    document.querySelector('#evidenceList').innerHTML=(guide.evidence_base||[]).map(item=>`<a href="${item.url}" target="_blank" rel="noreferrer"><b>${item.name}</b><br><small>${item.scope}</small></a>`).join('');
+    document.querySelector('#arrangementDisclaimer').textContent=guide.disclaimer||'';
+  }
+  function playOriginalAt(seconds){
+    const preview=document.querySelector('#arrangementPreviewAudio'); preview.pause();
+    const audio=document.querySelector('#originalAudio'); audio.currentTime=Number(seconds);
+    const playRequest=audio.play();
+    if(playRequest)playRequest.catch(error=>{ if(error.name!=='AbortError')console.error(error); });
+  }
+  function renderTimeline(p){
+    const duration=p.analysis.track.duration_s||1,colors=['#facc15','#fb7185','#34d399','#a78bfa'];
+    const hooks=p.analysis.hooks||[];
+    document.querySelector('#timeline').innerHTML=hooks.flatMap((h,i)=>h.occurrences.map(o=>{
+      const left=o.start_s/duration*100,width=Math.max((o.end_s-o.start_s)/duration*100,.45);
+      return `<button class="marker" data-seek="${o.start_s}" style="left:${left}%;width:${width}%;background:${colors[i%colors.length]}" title="Hook ${h.id.replace('hook-','')} · ${formatTime(o.start_s)}">${h.id.replace('hook-','')}</button>`;
+    })).join('');
+    document.querySelector('#timelineAxis').innerHTML=[0,.25,.5,.75,1].map(x=>`<span>${formatTime(duration*x)}</span>`).join('');
+  }
+  function bindResultActions(){
+    document.querySelectorAll('[data-seek]').forEach(el=>el.onclick=()=>playOriginalAt(el.dataset.seek));
+    document.querySelectorAll('[data-preview]').forEach(el=>el.onclick=()=>{
+      if(!el.dataset.preview)return;
+      const audio=document.querySelector('#previewAudio');
+      document.querySelector('#previewLabel').textContent=el.dataset.label;
+      audio.pause(); audio.src=el.dataset.preview;
+      const playRequest=audio.play();
+      if(playRequest)playRequest.catch(error=>{ if(error.name!=='AbortError')console.error(error); });
+    });
+    document.querySelectorAll('[data-arrangement-preview]').forEach(el=>el.onclick=()=>{
+      const original=document.querySelector('#originalAudio'); original.pause();
+      const audio=document.querySelector('#arrangementPreviewAudio');
+      document.querySelector('#arrangementPreviewLabel').textContent=el.dataset.arrangementLabel;
+      audio.pause(); audio.src=el.dataset.arrangementPreview;
+      const playRequest=audio.play();
+      if(playRequest)playRequest.catch(error=>{ if(error.name!=='AbortError')console.error(error); });
+    });
+  }
+  async function openLatest(){
+    recent.disabled=true; status.textContent='正在查找最新一次分析…';
+    try{
+      const response=await fetch('/api/results',{cache:'no-store'}),items=await response.json();
+      if(!response.ok||!items.length)throw new Error('没有可打开的结果');
+      const latest=items[0];
+      const resultResponse=await fetch('/api/results/'+encodeURIComponent(latest.id),{cache:'no-store'});
+      const payload=await resultResponse.json();
+      if(!resultResponse.ok)throw new Error(payload.detail||'读取失败');
+      render(payload); status.textContent=`已打开：${latest.source_name} · 结果 ${latest.id}`;
+    }catch(error){ status.textContent='读取失败：'+error.message; }
+    finally{ recent.disabled=false; }
+  }
+  async function loadRecent(){
+    recent.style.display='inline-block';
+    recent.textContent='打开最近结果';
+    recent.onclick=openLatest;
+    try{
+      const response=await fetch('/api/results',{cache:'no-store'}),items=await response.json();
+      if(response.ok&&items.length)recent.title=`当前最新：${items[0].source_name}`;
+    }catch(_){}
+  }
+  checkHealth();
+  loadRecent();
+  pollLive();
+  setInterval(pollLive,400);
+  document.querySelector('#originalAudio').addEventListener('timeupdate',event=>{
+    const time=event.currentTarget.currentTime||0;
+    renderScorePage(time);
+    updateSpeechHighlight(time);
+  });
+  document.querySelector('#originalAudio').addEventListener('seeked',event=>{
+    const time=event.currentTarget.currentTime||0;
+    renderScorePage(time,true);
+    updateSpeechHighlight(time);
+  });
+  setInterval(()=>{ if(!button.disabled||!selected) checkHealth(false); },10000);
+</script>
+</body>
+</html>
+

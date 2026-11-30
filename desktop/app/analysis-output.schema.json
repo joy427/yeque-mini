@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://melodymap.local/schemas/analysis-output-v0.1.json",
+  "title": "MelodyMap Analysis Output v0.1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "track",
+    "analysis",
+    "beats",
+    "sections",
+    "motifs",
+    "energy_curve"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "track": {
+      "type": "object",
+      "required": ["id", "duration_s", "content_hash"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "duration_s": { "type": "number", "exclusiveMinimum": 0 },
+        "content_hash": { "type": "string", "minLength": 16 },
+        "title": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "analysis": {
+      "type": "object",
+      "required": ["run_id", "created_at", "model_versions", "confidence"],
+      "properties": {
+        "run_id": { "type": "string", "minLength": 1 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "model_versions": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "bpm": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+        "key": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "beats": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["time_s", "strength", "is_downbeat"],
+        "properties": {
+          "time_s": { "type": "number", "minimum": 0 },
+          "strength": { "type": "number", "minimum": 0, "maximum": 1 },
+          "is_downbeat": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "start_s", "end_s", "label", "confidence"],
+        "properties": {
+          "id": { "type": "string" },
+          "start_s": { "type": "number", "minimum": 0 },
+          "end_s": { "type": "number", "exclusiveMinimum": 0 },
+          "label": {
+            "enum": ["intro", "verse", "pre_chorus", "chorus_candidate", "bridge", "outro", "unknown"]
+          },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "motifs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "rank", "confidence", "occurrences"],
+        "properties": {
+          "id": { "type": "string" },
+          "rank": { "type": "integer", "minimum": 1 },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "intervals": {
+            "type": "array",
+            "items": { "type": "integer" }
+          },
+          "duration_ratios": {
+            "type": "array",
+            "items": { "type": "number", "exclusiveMinimum": 0 }
+          },
+          "occurrences": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["start_s", "end_s", "variant", "confidence"],
+              "properties": {
+                "start_s": { "type": "number", "minimum": 0 },
+                "end_s": { "type": "number", "exclusiveMinimum": 0 },
+                "variant": {
+                  "enum": ["prototype", "exact", "transposed", "rhythmic", "ending_changed", "unknown"]
+                },
+                "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+                "user_confirmed": { "type": "boolean", "default": false }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "energy_curve": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["time_s", "value"],
+        "properties": {
+          "time_s": { "type": "number", "minimum": 0 },
+          "value": { "type": "number", "minimum": 0, "maximum": 1 }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

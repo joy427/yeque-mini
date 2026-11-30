@@ -1,0 +1,6 @@
+joint,servo_model,output_torque_Nm,torque_condition,voltage_V,no_load_speed_deg_s,stall_current_A,gear_backlash_deg,notes
+base_yaw,,,,,,,
+shoulder_pitch,,,,,,,
+elbow_pitch,,,,,,,
+wrist_pitch,,,,,,,
+head_tilt,,,,,,,

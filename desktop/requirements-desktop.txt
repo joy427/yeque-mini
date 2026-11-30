@@ -1,0 +1,4 @@
+# 安装到 D:\MelodyMap\.venv；模型和其余既有依赖沿用 D:\MelodyMap\requirements.lock.txt
+pywebview==6.2.1
+sounddevice==0.5.6
+sherpa-onnx==2.0.3

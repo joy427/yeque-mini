@@ -1,0 +1,23 @@
+{
+  "robot": { "name": "Lamp Replica - 5 DOF", "timestep_ms": 16 },
+  "rest_deg": [-18, 78, -62, 4, -40],
+  "base": { "radius_m": 0.095, "height_m": 0.045, "mass_kg": 0.85, "post_height_m": 0.12 },
+  "links": [
+    { "name": "upper_arm", "length_m": 0.17, "mass_kg": 0.28, "thickness_m": 0.038 },
+    { "name": "forearm", "length_m": 0.17, "mass_kg": 0.22, "thickness_m": 0.034 },
+    { "name": "wrist", "length_m": 0.085, "mass_kg": 0.12, "thickness_m": 0.030 }
+  ],
+  "head": { "length_m": 0.12, "width_m": 0.116, "height_m": 0.116, "mass_kg": 0.24, "payload_kg": 0.0 },
+  "desk_camera": { "offset_forward_m": 0.119, "offset_up_m": -0.067, "downward_deg": 25, "field_of_view_rad": 1.85 },
+  "joints": [
+    { "name": "base_yaw", "axis": [0,1,0], "min_deg": -150, "max_deg": 150, "max_velocity_deg_s": 100, "simulated_torque_cap_nm": 10.0, "servo_voltage_v": null, "servo_torque_nm": null, "servo_stall_current_a": null },
+    { "name": "shoulder_pitch", "axis": [0,0,1], "min_deg": -70, "max_deg": 85, "max_velocity_deg_s": 75, "simulated_torque_cap_nm": 10.0, "servo_voltage_v": null, "servo_torque_nm": null, "servo_stall_current_a": null },
+    { "name": "elbow_pitch", "axis": [0,0,1], "min_deg": -115, "max_deg": 115, "max_velocity_deg_s": 90, "simulated_torque_cap_nm": 10.0, "servo_voltage_v": null, "servo_torque_nm": null, "servo_stall_current_a": null },
+    { "name": "wrist_pitch", "axis": [0,0,1], "min_deg": -100, "max_deg": 100, "max_velocity_deg_s": 100, "simulated_torque_cap_nm": 10.0, "servo_voltage_v": null, "servo_torque_nm": null, "servo_stall_current_a": null },
+    { "name": "head_tilt", "axis": [0,0,1], "min_deg": -85, "max_deg": 85, "max_velocity_deg_s": 100, "simulated_torque_cap_nm": 10.0, "servo_voltage_v": null, "servo_torque_nm": null, "servo_stall_current_a": null }
+  ],
+  "accessories": [
+    { "name": "camera_and_led_ring", "mass_kg": 0.08, "mount_joint": "head_tilt", "offset_from_head_center_m": 0.025 }
+  ],
+  "notes": "All geometry and mass values are preliminary assumptions for simulation only. Replace with measured CAD/BOM values before procurement. sim torque caps are deliberately not actuator specifications."
+}
