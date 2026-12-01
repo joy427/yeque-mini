@@ -13,6 +13,10 @@ cases = [
     ("给我拿个杯子", None), ("这本书真好看", None), ("你知道摇头是什么意思吗", None),
     ("我想买一盏阅读灯", None), ("别帮我摇头", None), ("摇完头再关灯", None),
     ("我刚才跟朋友说，这页的字太小了", None),
+    ("我有点。", None), ("我想看书", "read"), ("我想读一会儿书", "read"),
+    ("我有点沮丧", "deliver"), ("我今天心情不太好", "deliver"),
+    ("我有点累", None), ("我有点饿", None), ("我有点头疼", None), ("我不想看书", None),
+    ("她说她想看书", None), ("我不沮丧", None), ("我想听音乐", None),
 ]
 if __name__ == "__main__":
     desk = {"connected": True, "last_completed": {"motion": "lift"}}

@@ -75,7 +75,8 @@ class DeskInteraction:
             self.source = f"听到「{cmd['text']}」 · " if cmd["text"] else ""
             return
         phrase = state.get("phrase_started", 0)
-        if self.reading or executing or phrase <= self.command_at or (self.action == "deliver" and phrase == self.phrase):
+        if (self.reading or executing or time.time() < state.get("incomplete_until", 0)
+                or phrase <= self.command_at or (self.action == "deliver" and phrase == self.phrase)):
             return
         action = reaction(state)
         if not action or action == self.action or (action == "notice" and self.action not in (None, "rest", "attend", "reset_toy")):

@@ -4,11 +4,12 @@ import os
 from pathlib import Path
 import re
 
-from lamp_intents import command_words
+from lamp_intents import PREFIX, command_words, personal_need
 
 
 EXAMPLES = {
-    "read": ("打开灯照亮我的书本", "把灯光对准书上的字", "读书时太暗了给我照亮一点", "请照一下纸面"),
+    "read": ("打开灯照亮我的书本", "把灯光对准书上的字", "读书时太暗了给我照亮一点", "请照一下纸面",
+             "我现在打算坐下来看两页书"),
     "shake": ("左右摆一摆脑袋", "做个摇头的动作", "轻轻摇动头部", "摇几下脑袋"),
     "nod": ("上下点一下脑袋", "给我点个头", "用点头表示同意"),
     "lift": ("请仰起脑袋", "把你的头抬高一些"),
@@ -66,6 +67,15 @@ def interpret(text, desk):
         return None, "保持当前任务。", False
     if re.search(r"想买|打算买|准备买|昨天|上周|听说|如果我说|假如|你会不会|你知道|什么意思|^你会.+吗$", words):
         return None, "保持当前任务。", False
+    if PREFIX.fullmatch(words):
+        return None, "只听到半句话，请继续说。", False
+    need = personal_need(words)
+    if need == "read":
+        return {"motion": "read"}, "听到你想读书，准备照亮书页。", False
+    if need == "deliver":
+        if desk.get("toy", {}).get("at_owner"):
+            return None, "小车已经在你手边了。", False
+        return {"motion": "deliver"}, "听到你心情低落，准备把小车推到你手边。", False
     preserve = re.search(r"(?:灯(?:光)?(?:要)?继续|继续(?:给我)?(?:照|亮)|保持(?:灯亮|照明))", words)
     request = words[:preserve.start()] if preserve else words
     if re.search(r"然后|完.{0,3}再|先.+再", request) or (
@@ -73,6 +83,8 @@ def interpret(text, desk):
         return None, "请先告诉我想做的第一个动作。", False
     request = re.sub(r"(?:我|因为)(?:有点)?看不清.*$", "", request) or request
     label = encoder()(request)
+    if label == "nod" and not re.search(r"点.{0,3}(?:头|脑袋)(?!疼|晕|痛)|上下.{0,4}(?:头|脑袋)|颔首", request):
+        return None, "没有听出点头请求。", False
     if preserve and (not desk.get("reading_light") or label != "shake"):
         return None, "请先进入阅读，再让我摇头。", False
     if label == "repeat":

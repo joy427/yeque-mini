@@ -12,7 +12,7 @@ import wave
 import numpy as np
 from scipy.signal import resample_poly
 
-from lamp_intents import COMMANDS, NEGATIONS, command_words
+from lamp_intents import COMMANDS, NEGATIONS, PREFIX, command_words, personal_need
 from lamp_semantics import interpret
 
 
@@ -196,6 +196,7 @@ def listen(utterances, current, publish):
             engine = recognizer()
             backend = "Windows 中文语音（备用）"
         publish(command_status="可用", command_backend=backend)
+        prefix, prefix_end = "", 0
         while current():
             try:
                 end, audio = utterances.jobs.get(timeout=.25)
@@ -207,6 +208,20 @@ def listen(utterances, current, publish):
                 publish(command_feedback="这句等待识别超时，请再说一次。")
                 continue
             text, motion = transcribe(model, audio, utterances.rate) if model is not None else recognize(engine, audio, utterances.rate)
+            words = command_words(text)
+            if prefix and end-prefix_end > 3.5:
+                prefix = ""
+            if not words and prefix:
+                continue
+            if PREFIX.fullmatch(words):
+                prefix, prefix_end = words, end
+                publish(command_feedback=f"只听到「{text}」，请继续说或再说一遍。",
+                        incomplete_until=time.time()+3.5)
+                continue
+            if prefix and words and not motion and personal_need(prefix + words):
+                text = prefix + words
+                motion = COMMANDS.get(text)
+            prefix = ""
             elapsed = time.monotonic()-end
             if elapsed >= 5:
                 publish(command_feedback="这句识别超时，请再说一次。")

@@ -43,18 +43,21 @@ def wait(check, timeout):
     raise AssertionError("Timed out waiting for " + str(check))
 
 
-def contextual_check(root):
+def contextual_check(root, needs=False):
     from live_emotion import live_engine
     from lamp_link import lamp_link
     steps = [("again", None), ("page", "read"), ("twice", "shake"), ("again", "shake"),
              ("nod", "nod"), ("again", "nod"), ("rest", "rest")]
+    if needs:
+        steps = [("prefix", None), ("tail", "deliver"), ("wish", "read")]
     for index, (sample, motion) in enumerate(steps):
         start = time.time()
         (root/"say").write_text(f"{sample}-{index}")
         if motion is None:
-            wait(lambda: "你想让我再做哪个动作" in live_engine.snapshot().get("command_feedback", ""), 14)
+            expected = "请继续说" if needs else "你想让我再做哪个动作"
+            wait(lambda: expected in live_engine.snapshot().get("command_feedback", ""), 14)
             assert not live_engine.snapshot().get("lamp_command")
-            print("No prior action: clarification", flush=True)
+            print("No motion:", live_engine.snapshot()["command_feedback"], flush=True)
             continue
         def accepted():
             cmd = live_engine.snapshot().get("lamp_command")
@@ -74,6 +77,10 @@ def contextual_check(root):
                 yaw.append(state["angles"][0])
             return state.get("last_completed") and state["settled"]
         wait(completed, 18)
+        if motion == "deliver":
+            assert lamp_link.snapshot()["toy"]["at_owner"]
+        if motion == "read":
+            assert lamp_link.snapshot()["reading_light"]
         if yaw:
             right = np.array(yaw) > 11
             assert np.sum(right & ~np.r_[False, right[:-1]]) == 2, yaw
@@ -91,9 +98,12 @@ def main():
     phrases = {"nod":"点点头", "shake":"摇摇头", "read":"陪我看书", "lift":"抬起头",
                "rest":"回到待机", "other":"我今天准备去公园散步", "negative":"不要摇头"}
     context_test = "--context" in sys.argv
+    needs_test = "--needs" in sys.argv
     if context_test:
         phrases = {"again":"再来一下", "page":"帮我照一下这页", "twice":"轻轻摇两下，继续照着书",
                    "nod":"点点头", "rest":"回到待机"}
+    if needs_test:
+        phrases = {"prefix":"我有点", "tail":"沮丧", "wish":"我想看书"}
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         synthesizer = SpeechSynthesizer()
@@ -116,8 +126,8 @@ def main():
             with patch.object(live_engine,"_open_capture", spawn):
                 live_engine.start(0)
                 wait(lambda: live_engine.snapshot().get("command_status")=="可用",15)
-                if context_test:
-                    contextual_check(root)
+                if context_test or needs_test:
+                    contextual_check(root, needs_test)
                     return
                 for index,action in enumerate(["other","negative","nod","shake","read","lift","rest","nod","nod"]):
                     start=time.time()

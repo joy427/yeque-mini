@@ -16,3 +16,17 @@ def command_words(text):
         if words.startswith(name):
             return words[len(name):]
     return words
+
+
+# These first-person fragments have no object or emotional meaning on their own.
+PREFIX = re.compile(r"我(?:现在|今天|这会儿)?(?:觉得|感觉|有点|有一点|有些|有点儿|想|想要|打算|准备)")
+READING_WISH = re.compile(r"我(?:现在|今天|这会儿)?(?:想要?|准备|打算)(?:要)?(?:看|读|翻)(?:一?会儿?|一下|一阵子|一小会儿)?(?:这本|那本|本|点)?书(?:了|呢|啦|吧)?")
+LOW_MOOD = re.compile(r"我(?:现在|今天|这会儿)?(?:觉得|感觉)?(?:自己)?(?:心情)?(?:真的)?(?:有一点点?|有点儿?|有些|好|挺|很|特别)?(?:沮丧|难过|失落|低落|伤心)(?:了|啊|呢)?|我(?:现在|今天)?心情(?:不太好|不好|很差)")
+
+
+def personal_need(words):
+    if READING_WISH.fullmatch(words):
+        return "read"
+    if LOW_MOOD.fullmatch(words):
+        return "deliver"
+    return None
