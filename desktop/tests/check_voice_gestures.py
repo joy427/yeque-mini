@@ -115,6 +115,22 @@ def main():
                         assert values[-1,2]>-32
                     elif action=="rest":
                         assert abs(values[-1,1]-78)<2
+                (root/"say").write_text("read-interrupt")
+                wait(lambda: lamp_link.snapshot().get("motion") == "read"
+                     and lamp_link.snapshot().get("settled"), 12)
+                (root/"say").write_text("shake-interrupt")
+                wait(lambda: lamp_link.snapshot().get("motion") == "shake", 10)
+                assert lamp_link.snapshot()["reading_light"]
+                (root/"say").write_text("rest-interrupt")
+                def interrupted():
+                    status = lamp_link.snapshot()
+                    if status.get("motion") == "rest":
+                        assert not status["reading_light"]
+                        return True
+                    assert status.get("motion") == "shake" and status["reading_light"], status
+                wait(interrupted, 10)
+                wait(lambda: lamp_link.snapshot().get("settled"), 8)
+                print("Spoken rest interrupted the lit reading gesture.", flush=True)
         finally:
             live_engine.stop()
             lamp_link.disable()

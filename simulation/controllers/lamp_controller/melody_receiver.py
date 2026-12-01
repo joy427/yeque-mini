@@ -28,6 +28,11 @@ GESTURES = {
                 (4.9, [-16, 30, -58, 6, 32])],
 }
 
+# Swing only the base so that the tilt and reach of the reading light stay fixed.
+READ_YAW, *READ_BENDS = POSES["read"]
+READING_SHAKE = [(0, [READ_YAW - 7, *READ_BENDS]),
+                 (.9, [READ_YAW + 7, *READ_BENDS]), (2.8, POSES["read"])]
+
 def rim_position(angles, config):
     yaw, *bends = map(math.radians, angles)
     lengths = [link["length_m"] for link in config["links"]] + [config["head"]["length_m"]]
@@ -81,7 +86,9 @@ def run(robot, timestep, motors, sensors, joints, command_pose, rest, config):
         channel.setblocking(False)
         current = "rest"
         owner, deadline = None, 0.0
-        token, frames, stage = 0, [], 0
+        last_command, frames, stage = None, [], 0
+        reading = False
+        last_seq = -1
         target = rest
         checking = False
         blocked = ""
@@ -108,6 +115,10 @@ def run(robot, timestep, motors, sensors, joints, command_pose, rest, config):
                 stage += 1
                 target = frames[stage][1]
                 command_pose(target)
+            if reading and current == "shake" and stage == len(frames)-1:
+                if max(abs(a-b) for a,b in zip(angles, target)) <= 2:
+                    current = "read"
+                    frames = []
             if reset_pending and max(abs(a-b) for a,b in zip(angles,rest)) <= 2:
                 if reset_applied:
                     reset_pending = math.dist(toy.getPosition(), origin) >= .002
@@ -129,19 +140,27 @@ def run(robot, timestep, motors, sensors, joints, command_pose, rest, config):
                     continue
                 busy = owner is not None and owner != peer
                 action = msg.get("action")
+                seq = msg.get("seq")
+                if peer != owner and not busy:
+                    last_seq = -1
+                stale = isinstance(seq, int) and seq <= last_seq
                 if not busy:
                     owner, deadline = peer, now + 1.6
-                if isinstance(action, str) and (action in poses or action in GESTURES) and not busy:
+                    if isinstance(seq, int) and not stale:
+                        last_seq = seq
+                if isinstance(action, str) and (action in poses or action in GESTURES) and not busy and not stale:
                     duplicate_push = current == action == "deliver" and stage+1 < len(frames)
-                    if not duplicate_push and (current != action or msg.get("token", 0) != token):
+                    command = (peer, action, msg.get("token", 0))
+                    if not duplicate_push and command != last_command:
+                        last_command = command
                         current = action
-                        token = msg.get("token", 0)
-                        frames = GESTURES.get(action, [])
+                        reading = action == "read" or (action == "shake" and msg.get("reading", reading) is True)
+                        frames = READING_SHAKE if reading and action == "shake" else GESTURES.get(action, [])
                         checking, blocked = False, ""
                         reset_pending = action == "reset_toy"
                         reset_applied = False
                         if toy:
-                            light.setSFBool(action == "read")
+                            light.setSFBool(reading)
                         if action == "deliver" and toy and math.dist(toy.getPosition()[:2], goal[:2]) < .045:
                             frames = [(0, GESTURES["deliver"][-1][1])]
                         elif action == "deliver" and toy:
@@ -150,6 +169,8 @@ def run(robot, timestep, motors, sensors, joints, command_pose, rest, config):
                         stage, started = 0, robot.getTime()
                         target = frames[0][1] if frames else poses[current]
                         speed = 87 if action in ("lift", "curious", "notice", "nod", "shake") else 58
+                        if reading and action == "shake":
+                            speed = 12
                         for motor, joint in zip(motors, joints):
                             motor.setVelocity(min(math.radians(speed), motor.getMaxVelocity()))
                         command_pose(target)
@@ -163,7 +184,7 @@ def run(robot, timestep, motors, sensors, joints, command_pose, rest, config):
                     response["rim_cm"] = [round(v*100,1) for v in rim]
                     response["fk_error_mm"] = round(1000*math.dist(rim,reference.getPosition()),2)
                     response["visible"] = see_desk(camera, angles, config)
-                    response["reading_light"] = light.getSFBool()
+                    response["reading_light"] = bool(light.getSFBool())
                     response["toy"] = dict(position=position, moved_cm=round(100*math.dist(position[:2],origin[:2]),1),
                                            at_owner=math.dist(position[:2], goal[:2]) < .045 and abs(position[2]-origin[2]) < .02)
                 channel.sendto(json.dumps(response).encode(), peer)

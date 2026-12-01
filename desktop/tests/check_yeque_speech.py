@@ -26,7 +26,8 @@ def main():
         model = local_model()
         with tempfile.TemporaryDirectory() as tmp:
             for phrase, expected in (("陪我看书", "read"), ("小页雀，陪我看书", "read"),
-                                     ("小页雀，不要陪我看书", None)):
+                                     ("小页雀，不要陪我看书", None), ("摇摇头", "shake"),
+                                     ("回到待机", "rest")):
                 path = str(Path(tmp) / "phrase.wav")
                 synth.SetOutputToWaveFile(path, fmt)
                 synth.Speak(phrase)

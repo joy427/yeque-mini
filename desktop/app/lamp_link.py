@@ -57,6 +57,7 @@ class DeskInteraction:
         self.phrase = 0
         self.command_at = time.time()
         self.changed = 0
+        self.reading = False
 
     def update(self, state, reset_at, executing=False):
         cmd = state.get("lamp_command") if state["active"] else None
@@ -65,10 +66,12 @@ class DeskInteraction:
         if cmd and cmd["time"] > self.command_at:
             self.command_at = self.token = cmd["time"]
             self.action = cmd["motion"]
+            if self.action != "shake":
+                self.reading = self.action == "read"
             self.source = f"听到「{cmd['text']}」 · " if cmd["text"] else ""
             return
         phrase = state.get("phrase_started", 0)
-        if executing or phrase <= self.command_at or (self.action == "deliver" and phrase == self.phrase):
+        if self.reading or executing or phrase <= self.command_at or (self.action == "deliver" and phrase == self.phrase):
             return
         action = reaction(state)
         if not action or action == self.action or (action == "notice" and self.action not in (None, "rest", "attend", "reset_toy")):
@@ -130,6 +133,7 @@ class LampLink:
         interaction = DeskInteraction()
         executing = False
         seen_controller = False
+        synchronized = False
         launch_attempted = False
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as channel:
@@ -138,10 +142,11 @@ class LampLink:
                 while not event.is_set():
                     now = time.monotonic()
                     state = live_engine.snapshot()
-                    interaction.update(state, self.reset_at, executing)
+                    if synchronized:
+                        interaction.update(state, self.reset_at, executing)
                     seq += 1
                     payload = {"protocol": "melody-lamp/3", "seq": seq, "action": interaction.action,
-                               "token": interaction.token}
+                               "token": interaction.token, "reading": interaction.reading}
                     channel.send(json.dumps(payload).encode())
                     until = now + .22
                     reply = {}
@@ -160,6 +165,8 @@ class LampLink:
                         if reply["busy"]:
                             self._update(event, "仿真已由另一个 MelodyMap 窗口控制")
                         else:
+                            synchronized = True
+                            interaction.reading = bool(reply.get("reading_light", False))
                             motion = reply["action"]
                             settled = reply["error_deg"] <= 2 and not reply.get("in_sequence")
                             executing = motion in ("deliver", "nod", "shake", "reset_toy") and not settled
@@ -167,7 +174,12 @@ class LampLink:
                             toy = reply["toy"]
                             if motion == "deliver" and settled:
                                 phase = "已送到，保持姿态" if toy["at_owner"] else (reply.get("blocked") or "尚未送进手边区")+"，可重新摆好小车"
-                            self._update(event, f"{interaction.source}{MOTIONS[motion]} · {phase}", connected=True,
+                            description = MOTIONS[motion]
+                            if interaction.reading and motion == "shake":
+                                description = "保持阅读照明，轻轻摇头"
+                            elif motion == "read" and interaction.action == "shake":
+                                description = "摇头结束，继续为笔记本照明"
+                            self._update(event, f"{interaction.source}{description} · {phase}", connected=True,
                                          motion=motion, angles=reply["angles"], error_deg=reply["error_deg"],
                                          settled=settled, toy=toy, reading_light=reply.get("reading_light", False),
                                          rim_cm=reply["rim_cm"], visible=reply["visible"], fk_error_mm=reply["fk_error_mm"])
