@@ -43,6 +43,43 @@ def wait(check, timeout):
     raise AssertionError("Timed out waiting for " + str(check))
 
 
+def contextual_check(root):
+    from live_emotion import live_engine
+    from lamp_link import lamp_link
+    steps = [("again", None), ("page", "read"), ("twice", "shake"), ("again", "shake"),
+             ("nod", "nod"), ("again", "nod"), ("rest", "rest")]
+    for index, (sample, motion) in enumerate(steps):
+        start = time.time()
+        (root/"say").write_text(f"{sample}-{index}")
+        if motion is None:
+            wait(lambda: "你想让我再做哪个动作" in live_engine.snapshot().get("command_feedback", ""), 14)
+            assert not live_engine.snapshot().get("lamp_command")
+            print("No prior action: clarification", flush=True)
+            continue
+        def accepted():
+            cmd = live_engine.snapshot().get("lamp_command")
+            return cmd if cmd and cmd["time"] >= start else None
+        try:
+            cmd = wait(accepted, 14)
+        except AssertionError:
+            raise AssertionError(live_engine.snapshot().get("command_feedback"))
+        assert cmd["motion"] == motion, cmd
+        yaw = []
+        def completed():
+            state = lamp_link.snapshot()
+            if state.get("command_token") != cmd["time"]:
+                return False
+            if motion == "shake":
+                assert state["reading_light"] and cmd.get("count") == 2 and cmd.get("gentle")
+                yaw.append(state["angles"][0])
+            return state.get("last_completed") and state["settled"]
+        wait(completed, 18)
+        if yaw:
+            right = np.array(yaw) > 11
+            assert np.sum(right & ~np.r_[False, right[:-1]]) == 2, yaw
+        print(cmd["text"], motion, "settled", flush=True)
+
+
 def main():
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"app"))
     from live_emotion import live_engine
@@ -53,6 +90,10 @@ def main():
     from System.Speech.AudioFormat import SpeechAudioFormatInfo, AudioBitsPerSample, AudioChannel
     phrases = {"nod":"点点头", "shake":"摇摇头", "read":"陪我看书", "lift":"抬起头",
                "rest":"回到待机", "other":"我今天准备去公园散步", "negative":"不要摇头"}
+    context_test = "--context" in sys.argv
+    if context_test:
+        phrases = {"again":"再来一下", "page":"帮我照一下这页", "twice":"轻轻摇两下，继续照着书",
+                   "nod":"点点头", "rest":"回到待机"}
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         synthesizer = SpeechSynthesizer()
@@ -75,6 +116,9 @@ def main():
             with patch.object(live_engine,"_open_capture", spawn):
                 live_engine.start(0)
                 wait(lambda: live_engine.snapshot().get("command_status")=="可用",15)
+                if context_test:
+                    contextual_check(root)
+                    return
                 for index,action in enumerate(["other","negative","nod","shake","read","lift","rest","nod","nod"]):
                     start=time.time()
                     (root/"say").write_text(f"{action}-{index}")

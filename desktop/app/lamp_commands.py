@@ -13,6 +13,7 @@ import numpy as np
 from scipy.signal import resample_poly
 
 from lamp_intents import COMMANDS, NEGATIONS, command_words
+from lamp_semantics import interpret
 
 
 class Utterances:
@@ -97,6 +98,8 @@ def recognize(engine, samples, rate):
         result = engine.Recognize()
         if result is None:
             return "", None
+        if result.Confidence < .60:
+            return "", None
         text = str(result.Text).strip()
         word = command_words(text)
         motion = COMMANDS.get(word) if result.Confidence >= .60 else None
@@ -137,7 +140,52 @@ def transcribe(model, audio, rate):
     return text, COMMANDS.get(command_words(text))
 
 
+def speak_question(text):
+    import clr
+    clr.AddReference("System.Speech, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35")
+    from System.Speech.Synthesis import SpeechSynthesizer
+    synth = SpeechSynthesizer()
+    try:
+        for voice in synth.GetInstalledVoices():
+            if voice.VoiceInfo.Culture.Name == "zh-CN":
+                synth.SelectVoice(voice.VoiceInfo.Name)
+                break
+        synth.Speak(text)
+    finally:
+        synth.Dispose()
+
+
 def listen(utterances, current, publish):
+    from lamp_link import lamp_link
+    pending = queue.Queue(maxsize=1)
+    gate = threading.Lock()
+    latest = 0
+    def semantic_worker():
+        while current():
+            try:
+                turn, text = pending.get(timeout=.25)
+            except queue.Empty:
+                continue
+            try:
+                args, message, ask = interpret(text, lamp_link.snapshot())
+            except Exception:
+                args, message, ask = None, "语义模型不可用，可使用原有口令。", False
+            with gate:
+                if turn != latest or not current():
+                    continue
+                if time.monotonic()-turn >= 5:
+                    publish(command_feedback="这句理解超时，请再说一次。")
+                    continue
+                changes = {"command_feedback": f"听到「{text}」 · {message}"}
+                if args:
+                    changes["lamp_command"] = dict(args, text=text, time=time.time())
+                publish(**changes)
+            if ask:
+                try:
+                    speak_question(message)
+                except Exception:
+                    pass  # The same question is already visible in the live panel.
+    threading.Thread(target=semantic_worker, name="yeque-intents", daemon=True).start()
     engine = None
     try:
         try:
@@ -153,6 +201,8 @@ def listen(utterances, current, publish):
                 end, audio = utterances.jobs.get(timeout=.25)
             except queue.Empty:
                 continue
+            with gate:
+                latest = end
             if time.monotonic()-end > 4:
                 publish(command_feedback="这句等待识别超时，请再说一次。")
                 continue
@@ -168,7 +218,12 @@ def listen(utterances, current, publish):
                     feedback = f"听到「{text}」，已跳过这条动作口令。"
                 else:
                     if text:
-                        feedback = f"识别文字「{text}」 · 未匹配台灯口令"
+                        try:
+                            pending.get_nowait()
+                        except queue.Empty:
+                            pass
+                        pending.put_nowait((end, text))
+                        continue
                     else:
                         level = round(20*math.log10(max(.000001, float(np.sqrt(np.mean(audio**2))))))
                         feedback = f"未识别出文字 · 本段平均 {level} dBFS。请确认当前输入，说一句完整的话。" 
