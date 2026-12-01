@@ -1,6 +1,7 @@
 """Synthesized Mandarin -> capture pipe -> offline recognition -> Webots joint sensors."""
 from pathlib import Path
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -87,11 +88,59 @@ def contextual_check(root, needs=False):
         print(cmd["text"], motion, "settled", flush=True)
 
 
+def check_memory(root, first_process):
+    from lamp_link import lamp_link
+    from live_emotion import live_engine
+    from preference_memory import facts
+
+    def say(key, condition):
+        (root / "say").write_text(key)
+        try:
+            wait(condition, 35)
+        except AssertionError:
+            raise AssertionError((key, live_engine.snapshot().get("command_feedback"),
+                                  facts(), lamp_link.snapshot().get("message")))
+        print(key, live_engine.snapshot().get("command_feedback"), flush=True)
+
+    def low_mood():
+        return facts().get("low_mood", {}).get("behavior")
+
+    if first_process:
+        say("save", lambda: low_mood() == "quiet")
+        return
+    assert low_mood() == "quiet"
+    lamp_link.reset_desk()
+    wait(lambda: lamp_link.snapshot().get("motion") == "reset_toy" and lamp_link.snapshot()["settled"], 18)
+    say("read", lambda: lamp_link.snapshot().get("reading_light") and lamp_link.snapshot()["settled"])
+    say("mood", lambda: live_engine.snapshot().get("quiet_session"))
+    state = lamp_link.snapshot()
+    assert state["reading_light"] and not state["toy"]["at_owner"] and state["toy"]["moved_cm"] < .5
+    say("exception", lambda: lamp_link.snapshot().get("motion") == "deliver"
+        and lamp_link.snapshot()["toy"]["at_owner"])
+    assert low_mood() == "quiet"
+    say("change", lambda: low_mood() == "deliver")
+    lamp_link.reset_desk()
+    wait(lambda: lamp_link.snapshot().get("motion") == "reset_toy" and lamp_link.snapshot()["settled"], 18)
+    say("mood-again", lambda: lamp_link.snapshot().get("motion") == "deliver"
+        and lamp_link.snapshot()["toy"]["at_owner"])
+    say("forget", lambda: low_mood() is None)
+
+
 def main():
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"app"))
     from live_emotion import live_engine
     from lamp_link import lamp_link
     from lamp_commands import recognizer
+    if "--memory" in sys.argv:
+        with tempfile.TemporaryDirectory() as folder:
+            env = dict(os.environ, YEQUE_PREFERENCE_DB=str(Path(folder)/"test.sqlite3"))
+            for phase in ("--write-memory", "--use-memory"):
+                subprocess.run([sys.executable, __file__, phase], env=env, check=True)
+        return
+    if os.environ.get("YEQUE_TEST_PORT"):
+        import lamp_link as link_module
+        link_module.ADDRESS = ("127.0.0.1", int(os.environ["YEQUE_TEST_PORT"]))
+        link_module.WORLD = Path(os.environ["YEQUE_TEST_WORLD"])
     recognizer().Dispose()
     from System.Speech.Synthesis import SpeechSynthesizer
     from System.Speech.AudioFormat import SpeechAudioFormatInfo, AudioBitsPerSample, AudioChannel
@@ -99,6 +148,12 @@ def main():
                "rest":"回到待机", "other":"我今天准备去公园散步", "negative":"不要摇头"}
     context_test = "--context" in sys.argv
     needs_test = "--needs" in sys.argv
+    memory_test = "--write-memory" in sys.argv or "--use-memory" in sys.argv
+    if memory_test:
+        assert os.environ.get("YEQUE_PREFERENCE_DB"), "Use --memory to isolate test data"
+        phrases = {"save":"以后我心情不好时，安静陪我就行", "mood":"今天过得真不顺",
+                   "exception":"不过今天，把小车给我吧", "change":"我改主意了，以后难过时还是把小车给我",
+                   "forget":"忘掉我低落时的那条偏好", "read":"陪我看书"}
     if context_test:
         phrases = {"again":"再来一下", "page":"帮我照一下这页", "twice":"轻轻摇两下，继续照着书",
                    "nod":"点点头", "rest":"回到待机"}
@@ -126,6 +181,9 @@ def main():
             with patch.object(live_engine,"_open_capture", spawn):
                 live_engine.start(0)
                 wait(lambda: live_engine.snapshot().get("command_status")=="可用",15)
+                if memory_test:
+                    check_memory(root, "--write-memory" in sys.argv)
+                    return
                 if context_test or needs_test:
                     contextual_check(root, needs_test)
                     return

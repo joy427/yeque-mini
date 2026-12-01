@@ -73,6 +73,7 @@ class LiveEmotionEngine:
             "speaking": False,
             "phrase_started": 0.0,
             "sound_at": 0.0,
+            "tone_reviewed_until": 0.0,
             "lamp_command": None,
             "window_seconds": LiveEmotionEngine.WINDOW_SECONDS,
             "updated_at": None,
@@ -80,7 +81,7 @@ class LiveEmotionEngine:
             "acoustic": None,
             "history": [],
             "error": None,
-            "storage": "原始音频仅保留在最多 6 秒的内存缓冲区中，不写入磁盘。",
+            "storage": "音频仅在本机内存处理。语气分析使用最近 6 秒，语音转写单句最长 12 秒。",
         }
 
     def input_devices(self) -> list[dict[str, Any]]:
@@ -159,7 +160,11 @@ class LiveEmotionEngine:
                     with self._lock:
                         if current():
                             self._state.update(changes)
-                threading.Thread(target=listen, args=(utterances, current, publish),
+                def commit_if_current(operation):
+                    with self._lock:
+                        if current():
+                            operation()
+                threading.Thread(target=listen, args=(utterances, current, publish, commit_if_current),
                                  name="melodymap-commands", daemon=False).start()
                 audible_blocks = 0
                 while True:

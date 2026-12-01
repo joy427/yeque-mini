@@ -215,7 +215,7 @@
   <section class="card live-card" id="livePanel">
     <div class="live-head">
       <div>
-        <div class="eyebrow">实时聆听 · v0.12.2</div>
+        <div class="eyebrow">实时聆听 · v0.12.4</div>
         <h2>实时语气与情绪趋势</h2>
         <p class="tag" id="liveMessage">点击开始，自动使用 Windows 默认输入设备。</p>
       </div>
@@ -231,6 +231,17 @@
     <div class="file-row"><div><b>台灯动作</b><p class="tag" id="lampState" role="status">连接仿真后，台灯会跟随实时语气做动作。</p></div>
       <button type="button" class="secondary" id="lampToggle" aria-pressed="false">连接 Webots 台灯</button></div>
     <p class="tag" id="commandHealth" role="status"></p>
+    <div id="conditionReview" hidden>
+      <b>最近一次条件偏好</b>
+      <p class="tag" id="conditionEarlier" hidden></p>
+      <p class="tag" id="conditionPrimary"></p>
+      <p class="tag" id="conditionSecond"></p>
+      <p id="conditionResult"></p>
+    </div>
+    <details><summary>页雀记住的偏好</summary>
+      <p id="savedPreferences">开始聆听后可查看本机保存的偏好。</p>
+      <p>试说「以后我难过时，安静陪我」。说「今天把小车给我」可以临时破例，说「忘掉我难过时的偏好」可以删除。</p>
+    </details>
     <div class="file-row"><div><b>桌上的小红车</b>
       <p class="tag" id="toyState">笔记本旁的绿框是你的手边区。试着说「我有点沮丧」，看台灯把小车推过来。</p></div>
       <button class="secondary" id="resetDesk" disabled>重新摆好小车</button></div>
@@ -539,7 +550,22 @@
     }
   }
   function renderLive(state){
+    const behaviors = {quiet:'保持安静',deliver:'推小车',nod:'点头',shake:'摇头',read:'照书',note:'仅记住'};
+    const preferences = Object.values(state.saved_preferences || {}).map(fact =>
+      fact.statement + '（' + (behaviors[fact.behavior] || '仅记住') + '）');
+    document.querySelector('#savedPreferences').textContent = state.active
+      ? preferences.join('；') || '目前没有保存偏好。' : '开始聆听后可查看本机保存的偏好。';
     const commandLine=document.querySelector('#commandHealth');
+    const review = state.condition_review;
+    document.querySelector('#conditionReview').hidden = !(state.active && review);
+    if (state.active && review) {
+      const earlier=document.querySelector('#conditionEarlier');
+      earlier.hidden = !review.earlier;
+      earlier.textContent = review.earlier ? '上一句　' + review.earlier + (review.earlier_second ? '　复听　' + review.earlier_second : '') : '';
+      document.querySelector('#conditionPrimary').textContent = '语音转写　' + review.primary;
+      document.querySelector('#conditionSecond').textContent = review.second == null ? '本次使用单模型转写' : '本地复听　' + (review.second || '未得到第二份转写');
+      document.querySelector('#conditionResult').textContent = review.result;
+    }
     const feedback=state.command_status==='可用' ? state.command_feedback || '中文口令已就绪，试试「陪我看书」或「摇摇头」。' : state.command_status || '中文口令正在准备。';
     commandLine.textContent=state.active ? (state.command_backend ? state.command_backend+' · ' : '') + feedback + (state.lamp?.connected ? '' : ' 请连接 Webots 台灯以执行动作。') : '开始实时聆听后，这里会显示最近一句话的识别结果。';
     renderLamp(state.lamp);

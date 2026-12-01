@@ -30,3 +30,17 @@ def personal_need(words):
     if LOW_MOOD.fullmatch(words):
         return "deliver"
     return None
+
+
+# A time clause scopes the request that follows it, even without the word “以后”.
+TIME_CLAUSE = re.compile(r"(?:的时候|地时候|得时候|时候|时(?=请|就|把|帮|给|别|不要|安静|陪|照|推|递|送|点|摇|打开|$))")
+
+
+def conditional_parts(text):
+    words = command_words(text)
+    split = TIME_CLAUSE.search(words)
+    if split and ("我" in words[:split.start()] or words.startswith(("当", "每", "以后", "今后"))):
+        return words[:split.start()], words[split.end():]
+    if re.match(r"^(?:在我(?:感到|感觉|觉得|心情|有点)|当我|每当我)", words):
+        return words, ""
+    return None

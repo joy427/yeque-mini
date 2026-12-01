@@ -75,10 +75,20 @@ class DeskInteraction:
             self.source = f"听到「{cmd['text']}」 · " if cmd["text"] else ""
             return
         phrase = state.get("phrase_started", 0)
-        if (self.reading or executing or time.time() < state.get("incomplete_until", 0)
+        if (self.reading or executing or state.get("quiet_session") or time.time() < state.get("incomplete_until", 0)
                 or phrase <= self.command_at or (self.action == "deliver" and phrase == self.phrase)):
             return
         action = reaction(state)
+        # Let transcription distinguish a conditional preference from a present
+        # need before a tone estimate can move the physical toy.
+        if (action == "deliver" and "tone_reviewed_until" in state and
+                state.get("sound_at", 0) > state["tone_reviewed_until"]):
+            return
+        preference = state.get("saved_preferences", {}).get("low_mood", {}).get("behavior")
+        if preference == "quiet" and action in ("notice", "deliver", "comfort", "soft"):
+            return
+        if action == "deliver" and preference:
+            action = preference if preference in ("deliver", "nod", "shake", "read") else None
         if not action or action == self.action or (action == "notice" and self.action not in (None, "rest", "attend", "reset_toy")):
             return
         now = time.monotonic()

@@ -28,7 +28,7 @@ logger = logging.getLogger("melodymap.server")
 
 INPUT_PREFERENCE = ROOT / "microphone-choice.json"
 
-app = FastAPI(title="MelodyMap", version="0.12.2")
+app = FastAPI(title="MelodyMap", version="0.12.4")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.mount("/results", StaticFiles(directory=RESULTS_DIR), name="results")
 
