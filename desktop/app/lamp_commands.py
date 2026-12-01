@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import threading
 import queue
+import sqlite3
 import time
 import wave
 
@@ -155,11 +156,16 @@ def speak_question(text):
         synth.Dispose()
 
 
-def listen(utterances, current, publish):
+def listen(utterances, current, publish, commit_if_current=None):
     from lamp_link import lamp_link
+    import preference_memory as memory
     pending = queue.Queue(maxsize=1)
     gate = threading.Lock()
     latest = 0
+    def memory_fields():
+        saved = memory.facts()
+        return {"saved_preferences": saved}
+
     def semantic_worker():
         while current():
             try:
@@ -167,22 +173,46 @@ def listen(utterances, current, publish):
             except queue.Empty:
                 continue
             try:
-                args, message, ask = interpret(text, lamp_link.snapshot())
+                desk = lamp_link.snapshot()
+                proposal = memory.plan(text, memory.facts())
+                if not proposal:
+                    args, message, ask = interpret(text, desk)
             except Exception:
-                args, message, ask = None, "语义模型不可用，可使用原有口令。", False
+                proposal = None
+                args, message, ask = None, "本地模型或偏好文件不可用，未更改记忆。", False
             with gate:
                 if turn != latest or not current():
                     continue
-                if time.monotonic()-turn >= 5:
+                if time.monotonic()-turn >= (25 if proposal else 5):
                     publish(command_feedback="这句理解超时，请再说一次。")
+                    continue
+                if proposal:
+                    def commit():
+                        try:
+                            feedback, motion, quiet = memory.apply(proposal, text, lamp_link.snapshot())
+                            changes = memory_fields()
+                            if quiet is not None:
+                                changes["quiet_session"] = quiet
+                            if motion:
+                                changes["lamp_command"] = dict(motion, text=text, time=time.time())
+                            publish(command_feedback=f"听到「{text}」 · {feedback}", **changes)
+                        except (OSError, sqlite3.Error):
+                            publish(command_feedback="读写本地偏好失败，请检查 D 盘。")
+                    if commit_if_current:
+                        commit_if_current(commit)
+                    else:
+                        commit()
                     continue
                 changes = {"command_feedback": f"听到「{text}」 · {message}"}
                 if args:
                     changes["lamp_command"] = dict(args, text=text, time=time.time())
+                    changes["quiet_session"] = False
                 publish(**changes)
             if ask:
                 try:
-                    speak_question(message)
+                    reading = memory.facts().get("reading", {})
+                    if not (reading.get("behavior") == "quiet" and lamp_link.snapshot().get("reading_light")):
+                        speak_question(message)
                 except Exception:
                     pass  # The same question is already visible in the live panel.
     threading.Thread(target=semantic_worker, name="yeque-intents", daemon=True).start()
@@ -195,20 +225,21 @@ def listen(utterances, current, publish):
             model = None
             engine = recognizer()
             backend = "Windows 中文语音（备用）"
-        publish(command_status="可用", command_backend=backend)
+        publish(command_status="可用", command_backend=backend, **memory_fields())
         prefix, prefix_end = "", 0
         while current():
             try:
                 end, audio = utterances.jobs.get(timeout=.25)
             except queue.Empty:
                 continue
-            with gate:
-                latest = end
             if time.monotonic()-end > 4:
                 publish(command_feedback="这句等待识别超时，请再说一次。")
                 continue
             text, motion = transcribe(model, audio, utterances.rate) if model is not None else recognize(engine, audio, utterances.rate)
             words = command_words(text)
+            if words:
+                with gate:
+                    latest = end
             if prefix and end-prefix_end > 3.5:
                 prefix = ""
             if not words and prefix:
@@ -225,9 +256,9 @@ def listen(utterances, current, publish):
             elapsed = time.monotonic()-end
             if elapsed >= 5:
                 publish(command_feedback="这句识别超时，请再说一次。")
-            elif motion:
+            elif motion and personal_need(command_words(text)) != "deliver":
                 publish(lamp_command={"text": text, "motion": motion, "time": time.time()},
-                        command_feedback=f"已识别口令「{text}」")
+                        quiet_session=False, command_feedback=f"已识别口令「{text}」")
             else:
                 if command_words(text) in NEGATIONS:
                     feedback = f"听到「{text}」，已跳过这条动作口令。"

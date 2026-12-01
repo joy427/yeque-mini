@@ -26,6 +26,8 @@ Windows 桌面应用 MelodyMap v0.12.2 和配套的 Webots 桌面台灯仿真。
 
 ## 在开发机运行
 
+页雀支持跨启动保存、查询和删除语音偏好，以及单次动作例外。使用方法、模型文件、存储位置和验收步骤见[本地偏好记忆](docs/页雀_本地偏好记忆.md)。
+
 在 Windows 安装 Webots R2025a，保留本机的 Python 3.10 环境和数据目录 `D:\MelodyMap`，双击 `desktop\启动 MelodyMap Desktop.vbs`。在实时面板连接 Webots，选择输入设备，点击“开始实时聆听”。试说“陪我看书”或“摇摇头”。如果 Webots 安装在其他目录，可用环境变量 `MELODYMAP_WEBOTS_EXE` 指向 webotsw.exe。
 
 ## 在另一台电脑准备依赖

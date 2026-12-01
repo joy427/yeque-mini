@@ -159,7 +159,11 @@ class LiveEmotionEngine:
                     with self._lock:
                         if current():
                             self._state.update(changes)
-                threading.Thread(target=listen, args=(utterances, current, publish),
+                def commit_if_current(operation):
+                    with self._lock:
+                        if current():
+                            operation()
+                threading.Thread(target=listen, args=(utterances, current, publish, commit_if_current),
                                  name="melodymap-commands", daemon=False).start()
                 audible_blocks = 0
                 while True:

@@ -26,7 +26,7 @@ NEGATIVE = re.compile(r"不要|不用|不必|(?<!特)别(?!人|的|致)|不想|�
 
 
 @lru_cache(maxsize=1)
-def encoder():
+def embedder():
     import numpy as np
     import onnxruntime as ort
     from tokenizers import Tokenizer
@@ -49,6 +49,12 @@ def encoder():
         vectors = session.run(None, inputs)[0][:, 0, :]
         return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
 
+    return embed
+
+
+@lru_cache(maxsize=1)
+def encoder():
+    embed = embedder()
     labels = [label for label, examples in EXAMPLES.items() for _ in examples]
     bank = embed([s for examples in EXAMPLES.values() for s in examples])
     def classify(text):
