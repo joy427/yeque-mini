@@ -10,7 +10,7 @@ import sqlite3
 import threading
 import uuid
 
-from lamp_intents import personal_need, command_words
+from lamp_intents import personal_need, command_words, conditional_parts
 from lamp_semantics import embedder, REPORT
 
 
@@ -122,6 +122,35 @@ class Tool:
     behavior: str = ""
 
 
+def conditional_plan(parts, text, saved):
+    condition, request = parts
+    if not request or re.search(r"^(?:那|这|玩具|小车|我|的|辆|个)+$", request):
+        return Tool("clarify")
+    # Negative conditions must not be stored under their affirmative topic.
+    polarity = re.sub(r"不太?(?:好|顺利?)|不顺", "", condition)
+    if re.search(r"不|没|并非", polarity):
+        return Tool("clarify")
+    topic = facet("用户说的偏好出现在什么场景", condition, TOPICS, "other")
+    if topic == "other" and not LONG_TERM.search(condition):
+        return Tool("clarify")
+    behavior = facet("用户要求什么动作", request, ACTIONS, "note")
+    if re.search(r"不要|不用|不想|不必|别", request):
+        if re.search(r"安静|静一静|不打扰|别打扰|不要打扰", request):
+            behavior = "quiet"
+        elif re.fullmatch(r"(?:请|就)?(?:别|不要|不用)(?:再)?(?:把)?(?:小车|玩具车)?(?:递|推|送)(?:小车|玩具车)?(?:过来|给我|到我手边)?(?:了)?", request):
+            behavior = "quiet"
+        else:
+            return Tool("clarify")
+    if behavior == "deliver" and not (re.search(r"车|玩具", request) and
+                                      re.search(r"(?:推|送|递|拿|放|给).{0,8}(?:给我|过来|到我|我手|我身边)|(?:车|玩具)给我", request)):
+        return Tool("clarify")
+    if behavior == "note":
+        return Tool("clarify")
+    if topic == "other":
+        topic = match_saved(text, {k:v for k,v in saved.items() if k not in TOPICS}) or uuid.uuid4().hex
+    return Tool("remember", topic, behavior)
+
+
 def match_saved(text, saved):
     if not saved:
         return ""
@@ -151,6 +180,12 @@ def plan(text, saved):
         if topic == "other":
             topic = match_saved(text, saved)
         return Tool("forget", topic)
+    parts = conditional_parts(text)
+    if parts:
+        if ONCE.search(words) and not FUTURE.search(words) or re.search(
+                r"吗$|么$|会不会|要不要|你觉得|过去|以前|昨天|曾经|当时|上次|我记得|我说过", words):
+            return Tool("clarify")
+        return conditional_plan(parts, text, saved)
     temporary = bool(ONCE.search(words) and not FUTURE.search(words))
     no_delivery = re.search(r"(?:别|不要|不用|不想)(?:再)?[^，。；]{0,8}(?:车|玩具)", text)
     if temporary and no_delivery:
@@ -196,6 +231,8 @@ def plan(text, saved):
 def apply(tool, text, desk, path=None):
     """Returns (feedback, motion, session_quiet). Call only after the turn is still current."""
     path = path or database()
+    if tool.op == "clarify":
+        return "还不能确定你说的条件和动作。请把两部分一起再说一遍。本句未保存，也未发送动作。", None, None
     if tool.op == "private":
         return "这类资料不写入偏好。", None, None
     if tool.op in ("remember", "forget"):

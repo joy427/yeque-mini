@@ -9,6 +9,18 @@ from lamp_semantics import ASK, interpret
 
 
 class ContextTests(unittest.TestCase):
+    def test_tone_waits_for_the_current_utterance_before_moving_the_toy(self):
+        desk = DeskInteraction()
+        stamp = desk.command_at + 1
+        state = {"active": True, "phrase_started": stamp, "sound_at": stamp,
+                 "tone_reviewed_until": stamp - .1}
+        with patch("lamp_link.reaction", return_value="deliver"):
+            desk.update(state, 0)
+            self.assertIsNone(desk.action)
+            state["tone_reviewed_until"] = stamp + .1
+            desk.update(state, 0)
+            self.assertEqual(desk.action, "deliver")
+
     def test_repeat_requires_a_completed_command_from_the_connected_lamp(self):
         desk = DeskInteraction()
         with patch("lamp_semantics.encoder", return_value=lambda _: "repeat"):

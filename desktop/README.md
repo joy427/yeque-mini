@@ -1,4 +1,4 @@
-# MelodyMap Desktop v0.12.2
+# MelodyMap Desktop v0.12.4
 
 Windows 桌面版本，代码位于本项目；模型、数据集、结果和 Python 环境继续使用 `D:\MelodyMap`，避免占用 C 盘。
 
@@ -13,6 +13,10 @@ Windows 桌面版本，代码位于本项目；模型、数据集、结果和 Py
 普通话转写优先使用 D 盘的 SenseVoice Small INT8，显示听到的文字，再按完整口令匹配动作；缺少模型时会标明使用 Windows 备用引擎。权重和词表放在 `D:\MelodyMap\models\sensevoice-small-int8`，分别命名为 `model.int8.onnx`、`tokens.txt`。[模型来源](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17)
 
 ## 实时模式
+
+说条件偏好时可以稍作停顿，例如“在我感到沮丧的时候……把小车推给我”。如果台灯只听清推车动作，它会询问什么时候推。只需补答“我沮丧的时候”，也可以说“取消”。在“最近一次条件偏好”里可以对照两次发言的转写和最终保存的偏好。
+
+普通话条件句可使用第二个本地模型复听。将 Paraformer 的 `model.int8.onnx` 和 `tokens.txt` 放入 `D:\MelodyMap\models\paraformer-zh-int8`，重新打开应用后即可使用。“最近一次条件偏好”显示两份转写及保存结果。普通动作口令沿用原来的识别通道。未安装复听模型的电脑会显示“本次使用单模型转写”。[Paraformer 模型和词表](https://huggingface.co/csukuangfj/sherpa-onnx-paraformer-zh-2023-09-14/tree/def027084691107096b5ebba69785756d63de6c5)
 
 点击“开始实时聆听”即可使用 Windows 当前默认麦克风，录音区会显示实际设备名称。自动模式会检查默认输入的变化；也可以在开始前手动指定一个输入设备。录音时点击红色“停止录制”，或在 MelodyMap 窗口按 Esc。滚动到其他区域后，窗口右下角会出现停止按钮。
 

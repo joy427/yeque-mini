@@ -79,6 +79,11 @@ class DeskInteraction:
                 or phrase <= self.command_at or (self.action == "deliver" and phrase == self.phrase)):
             return
         action = reaction(state)
+        # Let transcription distinguish a conditional preference from a present
+        # need before a tone estimate can move the physical toy.
+        if (action == "deliver" and "tone_reviewed_until" in state and
+                state.get("sound_at", 0) > state["tone_reviewed_until"]):
+            return
         preference = state.get("saved_preferences", {}).get("low_mood", {}).get("behavior")
         if preference == "quiet" and action in ("notice", "deliver", "comfort", "soft"):
             return
