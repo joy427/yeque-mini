@@ -33,6 +33,23 @@ READ_YAW, *READ_BENDS = POSES["read"]
 READING_SHAKE = [(0, [READ_YAW - 7, *READ_BENDS]),
                  (.9, [READ_YAW + 7, *READ_BENDS]), (2.8, POSES["read"])]
 
+
+def shake_frames(reading, msg, rest):
+    count = 2 if msg.get("count") == 2 else 1
+    gentle = msg.get("gentle") is True
+    if not reading and not gentle and count == 1:
+        return GESTURES["shake"]
+    if reading and not gentle and count == 1:
+        return READING_SHAKE
+    centre, *bends = POSES["read"] if reading else rest
+    span = (5 if gentle else 7) if reading else (9 if gentle else 25)
+    frames = []
+    for cycle in range(count):
+        frames.extend([(3.8*cycle, [centre-span, *bends]),
+                       (3.8*cycle+.95, [centre+span, *bends])])
+    frames.append((3.8*(count-1)+2.8, [centre, *bends]))
+    return frames
+
 def rim_position(angles, config):
     yaw, *bends = map(math.radians, angles)
     lengths = [link["length_m"] for link in config["links"]] + [config["head"]["length_m"]]
@@ -155,7 +172,7 @@ def run(robot, timestep, motors, sensors, joints, command_pose, rest, config):
                         last_command = command
                         current = action
                         reading = action == "read" or (action == "shake" and msg.get("reading", reading) is True)
-                        frames = READING_SHAKE if reading and action == "shake" else GESTURES.get(action, [])
+                        frames = shake_frames(reading, msg, rest) if action == "shake" else GESTURES.get(action, [])
                         checking, blocked = False, ""
                         reset_pending = action == "reset_toy"
                         reset_applied = False
@@ -176,6 +193,7 @@ def run(robot, timestep, motors, sensors, joints, command_pose, rest, config):
                         command_pose(target)
                 error = max(abs(a-b) for a, b in zip(angles, target))
                 response = dict(protocol=protocol, seq=msg.get("seq"), busy=busy,
+                                command_token=last_command[2] if last_command else None,
                                 action=current, angles=angles, error_deg=round(error, 2), in_sequence=stage+1<len(frames) or reset_pending or checking,
                                 blocked=blocked)
                 if toy:

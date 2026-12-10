@@ -30,6 +30,8 @@ Windows 桌面应用 MelodyMap v0.12.2 和配套的 Webots 桌面台灯仿真。
 
 ## 在另一台电脑准备依赖
 
+语义动作使用本地中文 BGE Small v1.5。安装桌面依赖后，将 `tokenizer.json` 和 `onnx/model_int8.onnx` 两个文件同放到 `D:\MelodyMap\models\bge-small-zh-v1.5\`，保留各自的文件名。模型文件 SHA-256 为 `b9837c19ce154ff0726d398ee77abbc03a7faf0476c6f93016c84e531be7ebb5`。重新打开桌面应用即可离线使用。模型缺失时仍支持原有口令。[固定版本下载目录](https://huggingface.co/Xenova/bge-small-zh-v1.5/tree/75c43b069aac4d136ba6bc1122f995fedcfd2781)
+
 仓库根目录的 requirements.lock.txt 记录了开发机基础依赖；桌面层依赖在 desktop/requirements-desktop.txt。CPU 版 torch 和 torchaudio 的安装需使用提供相应构建的 PyTorch 源。Windows 备用中文口令识别与测试语音合成使用 pythonnet 和 Windows 中文语音组件。已有启动器使用 D 盘环境内的 python.exe；使用标准 venv 时，请用该环境 Scripts 目录中的 python.exe 启动 desktop/app/desktop.py。
 
 普通话转写使用 [SenseVoice Small INT8](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17) 的 model.int8.onnx 和 tokens.txt，放入 `D:\MelodyMap\models\sensevoice-small-int8`。语气模型使用 [audEERING wav2small](https://huggingface.co/audeering/wav2small)，模型权重放入 `D:\MelodyMap\models\audeering-wav2small`。第三方模型的使用条件见各自模型卡。

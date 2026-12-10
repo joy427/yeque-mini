@@ -58,6 +58,8 @@ class DeskInteraction:
         self.command_at = time.time()
         self.changed = 0
         self.reading = False
+        self.args = {}
+        self.last_completed = None
 
     def update(self, state, reset_at, executing=False):
         cmd = state.get("lamp_command") if state["active"] else None
@@ -66,12 +68,15 @@ class DeskInteraction:
         if cmd and cmd["time"] > self.command_at:
             self.command_at = self.token = cmd["time"]
             self.action = cmd["motion"]
+            self.args = {k: cmd[k] for k in ("count", "gentle") if k in cmd}
+            self.last_completed = None
             if self.action != "shake":
                 self.reading = self.action == "read"
             self.source = f"听到「{cmd['text']}」 · " if cmd["text"] else ""
             return
         phrase = state.get("phrase_started", 0)
-        if self.reading or executing or phrase <= self.command_at or (self.action == "deliver" and phrase == self.phrase):
+        if (self.reading or executing or time.time() < state.get("incomplete_until", 0)
+                or phrase <= self.command_at or (self.action == "deliver" and phrase == self.phrase)):
             return
         action = reaction(state)
         if not action or action == self.action or (action == "notice" and self.action not in (None, "rest", "attend", "reset_toy")):
@@ -82,6 +87,15 @@ class DeskInteraction:
         self.action, self.token, self.phrase = action, phrase, phrase
         self.source = "语气听起来低落 · " if action == "deliver" else ""
         self.changed = now
+        self.args = {}
+
+    def observe(self, reply, settled):
+        if self.token != self.command_at or self.token != reply.get("command_token") or not settled:
+            return
+        if self.action == "deliver" and not reply["toy"]["at_owner"]:
+            return
+        if self.action in ("read", "shake", "nod", "lift", "deliver", "rest"):
+            self.last_completed = {"motion": self.action, **self.args}
 
 
 class LampLink:
@@ -146,7 +160,7 @@ class LampLink:
                         interaction.update(state, self.reset_at, executing)
                     seq += 1
                     payload = {"protocol": "melody-lamp/3", "seq": seq, "action": interaction.action,
-                               "token": interaction.token, "reading": interaction.reading}
+                               "token": interaction.token, "reading": interaction.reading, **interaction.args}
                     channel.send(json.dumps(payload).encode())
                     until = now + .22
                     reply = {}
@@ -169,6 +183,7 @@ class LampLink:
                             interaction.reading = bool(reply.get("reading_light", False))
                             motion = reply["action"]
                             settled = reply["error_deg"] <= 2 and not reply.get("in_sequence")
+                            interaction.observe(reply, settled)
                             executing = motion in ("deliver", "nod", "shake", "reset_toy") and not settled
                             phase = "保持姿态" if settled else "移动中"
                             toy = reply["toy"]
@@ -177,10 +192,13 @@ class LampLink:
                             description = MOTIONS[motion]
                             if interaction.reading and motion == "shake":
                                 description = "保持阅读照明，轻轻摇头"
+                            if motion == "shake" and interaction.args.get("count") == 2:
+                                description += "两次"
                             elif motion == "read" and interaction.action == "shake":
                                 description = "摇头结束，继续为笔记本照明"
                             self._update(event, f"{interaction.source}{description} · {phase}", connected=True,
                                          motion=motion, angles=reply["angles"], error_deg=reply["error_deg"],
+                                         last_completed=interaction.last_completed, command_token=reply.get("command_token"),
                                          settled=settled, toy=toy, reading_light=reply.get("reading_light", False),
                                          rim_cm=reply["rim_cm"], visible=reply["visible"], fk_error_mm=reply["fk_error_mm"])
                     elif now - last_reply > 0.8:
